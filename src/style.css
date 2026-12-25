@@ -32,3 +32,6 @@ dl div { display: flex; gap: 6px; }
 dd { margin: 0; }
 [role="alert"] { color: #ff8f88; margin: 8px 0; }
 [role="status"] { color: #8fd694; margin: 8px 0; }
+
+.kept { display: grid; gap: 8px; justify-items: start; margin-bottom: 16px; padding: 16px; border: 1px solid #e8a33d; border-radius: 12px; }
+.kept p { margin: 0; }

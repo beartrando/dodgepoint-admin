@@ -1,5 +1,5 @@
 import {type FormEvent, useCallback, useEffect, useState} from "react";
-import {api, type Battle, type Game, isSignedIn, onSignedOut, signIn, signOut} from "./api";
+import {api, type Battle, type Game, isSignedIn, type Kept, onSignedOut, signIn, signOut} from "./api";
 import {ARENAS, FIELDS, GROUPS, parseNumber, type Settings, show, toSettings, toValues, type Values} from "./settings";
 
 declare const __APP_VERSION__: string;
@@ -98,12 +98,15 @@ const kindOf = (battle: Battle): string => [
 
 function Battles() {
     const [items, setItems] = useState<Battle[] | null>(null);
+    const [kept, setKept] = useState<Kept[]>([]);
     const [error, setError] = useState("");
     const [now, setNow] = useState(Date.now);
 
     const load = useCallback(async () => {
         try {
-            setItems(await api.battles());
+            const [battles, permanent] = await Promise.all([api.battles(), api.kept()]);
+            setItems(battles);
+            setKept(permanent);
             setNow(Date.now());
             setError("");
         } catch (e) {
@@ -122,25 +125,52 @@ function Battles() {
         <h1>Идущие бои{items && ` — ${items.length}`}</h1>
         {error && <p role="alert">{error}</p>}
         {!items && !error && <p>Загрузка…</p>}
+        {kept.map(item => <KeptCard key={item.launch.game ?? "GAME_DODGEPOINT"} kept={item} onStopped={load}/>)}
         {items?.length === 0 && <p>Сейчас никто не играет.</p>}
-        <ul className="battles">{items?.map(battle => <BattleCard key={battle.battleId} battle={battle} now={now} onStopped={load}/>)}</ul>
+        <ul className="battles">{items?.map(battle => <BattleCard key={battle.battleId} battle={battle} kept={kept.some(item => item.battleId === battle.battleId)} now={now} onStopped={load}/>)}</ul>
     </>;
 }
 
-function BattleCard({battle, now, onStopped}: {battle: Battle; now: number; onStopped: () => Promise<void>}) {
+/** Кнопка с подтверждением. */
+function Confirm({title, question, action}: {title: string; question: string; action: () => Promise<void>}) {
     const [asking, setAsking] = useState(false);
     const {busy, submit, status} = useSubmit(async () => {
-        await api.stop(battle.battleId);
+        await action();
         setAsking(false);
-        await onStopped();
     });
+
+    return <>
+        {asking
+            ? <div className="row">
+                <span>{question}</span>
+                <button className="danger" disabled={busy} onClick={() => void submit()}>Да, {title.toLowerCase()}</button>
+                <button disabled={busy} onClick={() => setAsking(false)}>Нет</button>
+            </div>
+            : <button onClick={() => setAsking(true)}>{title}</button>}
+        {status}
+    </>;
+}
+
+function KeptCard({kept: {launch}, onStopped}: {kept: Kept; onStopped: () => Promise<void>}) {
+    const game = launch.game ?? "GAME_DODGEPOINT";
+
+    return <section className="kept">
+        <p>Постоянный бой включён: <strong>{GAMES[game]}</strong>, ботов {launch.bots || "как на сервере"}, мест {launch.size || "как на сервере"}. Закончится — сразу начнётся следующий.</p>
+        <Confirm title="Выключить" question="Выключить постоянный бой? Идущий тоже остановится." action={async () => {
+            await api.unkeep(game);
+            await onStopped();
+        }}/>
+    </section>;
+}
+
+function BattleCard({battle, kept, now, onStopped}: {battle: Battle; kept: boolean; now: number; onStopped: () => Promise<void>}) {
     const settings = battle.settings ?? {};
     const values = toValues(settings);
 
     return <li>
         <div className="row">
             <strong>{GAMES[battle.game ?? "GAME_DODGEPOINT"]}</strong>
-            <span>{kindOf(battle)}</span>
+            <span>{kindOf(battle)}{kept && ", постоянный"}</span>
             <span>игроков {battle.players ?? 0}, ботов {battle.bots ?? 0}, мест {battle.size ?? 0}</span>
             <span className="muted">идёт {elapsed(battle.createdAt, now)}</span>
         </div>
@@ -150,14 +180,10 @@ function BattleCard({battle, now, onStopped}: {battle: Battle; now: number; onSt
                 <div key={name}><dt>{label}</dt><dd>{show(values[name]!)}</dd></div>)}
         </dl>
         <p className="muted">Остальные параметры — как на сервере. {battle.battleId}</p>
-        {asking
-            ? <div className="row">
-                <span>Остановить бой{battle.players ? `? В нём игроков: ${battle.players}` : "?"}</span>
-                <button className="danger" disabled={busy} onClick={() => void submit()}>Да, остановить</button>
-                <button disabled={busy} onClick={() => setAsking(false)}>Нет</button>
-            </div>
-            : <button onClick={() => setAsking(true)}>Остановить</button>}
-        {status}
+        <Confirm title="Остановить" action={async () => {
+            await api.stop(battle.battleId);
+            await onStopped();
+        }} question={`Остановить бой?${battle.players ? ` В нём игроков: ${battle.players}.` : ""}${kept ? " Сразу начнётся следующий." : ""}`}/>
     </li>;
 }
 
@@ -223,6 +249,7 @@ function Create({onCreated}: {onCreated: () => void}) {
     const [size, setSize] = useState("20");
     const [isPrivate, setPrivate] = useState(false);
     const [loop, setLoop] = useState(false);
+    const [permanent, setPermanent] = useState(false);
     const [leave, setLeave] = useState(false);
     const [values, setValues] = useState<Values>({});
     const defaults = useDefaults(game);
@@ -232,10 +259,12 @@ function Create({onCreated}: {onCreated: () => void}) {
 
         if (count > seats) throw new Error("Ботов больше, чем мест в бою");
 
-        await api.create({
-            game, private: isPrivate, loop, bots: count, size: seats,
+        const closed = isPrivate && !permanent;
+
+        await (permanent ? api.keep : api.create)({
+            game, private: closed, loop: loop && !permanent, bots: count, size: seats,
             // Порог больше числа мест — боты не уходят; из приватного они не уходят и так.
-            ...(isPrivate || leave ? {} : {departureThreshold: seats + 1}),
+            ...(closed || leave ? {} : {departureThreshold: seats + 1}),
             settings: {...toSettings(values), arena},
         });
         onCreated();
@@ -253,13 +282,15 @@ function Create({onCreated}: {onCreated: () => void}) {
             </label>
             <label>Ботов<input inputMode="numeric" value={bots} onChange={e => setBots(e.target.value)}/></label>
             <label>Мест в бою<input inputMode="numeric" value={size} onChange={e => setSize(e.target.value)}/></label>
-            <label className="check"><input type="checkbox" checked={isPrivate} onChange={e => setPrivate(e.target.checked)}/>Приватный</label>
-            <label className="check"><input type="checkbox" checked={loop} onChange={e => setLoop(e.target.checked)}/>По кругу: закончился — запустить такой же</label>
-            {!isPrivate && <label className="check"><input type="checkbox" checked={leave} onChange={e => setLeave(e.target.checked)}/>Боты уходят, освобождая место игрокам</label>}
+            <label className="check"><input type="checkbox" checked={permanent} onChange={e => setPermanent(e.target.checked)}/>Постоянный: у игры всегда идёт один такой бой</label>
+            {!permanent && <label className="check"><input type="checkbox" checked={isPrivate} onChange={e => setPrivate(e.target.checked)}/>Приватный</label>}
+            {!permanent && <label className="check"><input type="checkbox" checked={loop} onChange={e => setLoop(e.target.checked)}/>По кругу: закончился — запустить такой же</label>}
+            {(permanent || !isPrivate) && <label className="check"><input type="checkbox" checked={leave} onChange={e => setLeave(e.target.checked)}/>Боты уходят, освобождая место игрокам</label>}
         </fieldset>
         {defaults.error && <p role="alert">Значения по умолчанию не загрузились: {defaults.error}</p>}
         <SettingsFields values={values} onChange={setValues} fallback={toValues(defaults.settings ?? {})}/>
-        <button className="primary" disabled={busy}>Создать бой</button>
+        {permanent && <p>Если постоянный бой этой игры уже включён, параметры подействуют со следующего боя.</p>}
+        <button className="primary" disabled={busy}>{permanent ? "Включить постоянный бой" : "Создать бой"}</button>
         {status}
     </form>;
 }

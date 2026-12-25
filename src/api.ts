@@ -28,6 +28,9 @@ export type Launch = {
     settings: Settings;
 };
 
+/** Постоянный бой игры: всегда идёт один. */
+export type Kept = {launch: {game?: Game; bots?: number; size?: number; settings?: Settings}; battleId?: string};
+
 type Session = {accessToken: string; refreshToken: string};
 
 /** Ответ-отказ сервера; status 0 — сервер недоступен. */
@@ -139,6 +142,9 @@ export const api = {
     battles: async () => (await request<{items?: Battle[]}>("GET", "/management/battles")).items ?? [],
     create: async (launch: Launch) => (await request<{battleId: string}>("POST", "/management/battles/create", launch)).battleId,
     stop: async (battleId: string) => (await request<{stopped?: boolean}>("POST", "/management/battles/stop", {battleId})).stopped ?? false,
+    kept: async () => (await request<{items?: Kept[]}>("GET", "/management/kept")).items ?? [],
+    keep: (launch: Launch) => request<unknown>("POST", "/management/kept", launch),
+    unkeep: (game: Game) => request<unknown>("POST", "/management/kept/stop", {game}),
     defaults: async (game: Game): Promise<Settings> => {
         const {items = []} = await request<{items?: Array<{game?: Game; settings?: Settings}>}>("GET", "/management/defaults");
 

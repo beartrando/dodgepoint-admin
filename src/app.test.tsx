@@ -21,6 +21,9 @@ beforeEach(() => {
         "GET /management/battles": () => ({body: {items: [BATTLE]}}),
         "POST /management/battles/stop": () => ({body: {stopped: true}}),
         "POST /management/battles/create": () => ({body: {battleId: "b2"}}),
+        "GET /management/kept": () => ({body: {}}),
+        "POST /management/kept": () => ({body: {battleId: "b3"}}),
+        "POST /management/kept/stop": () => ({body: {battleIds: ["b1"]}}),
         "GET /management/defaults": () => ({body: {items: [{}, {game: "GAME_SPIN_SWORD", settings: {startSwords: 7, startLives: 3}}]}}),
         "POST /management/defaults": () => ({body: {}}),
     };
@@ -82,6 +85,28 @@ test("создание: уходит только заданное, боты н�
     expect(sentTo("/management/battles/create")[0]!.body).toEqual({
         game: "GAME_SPIN_SWORD", private: false, loop: false, bots: 100, size: 120, departureThreshold: 121, settings: {speed: 0.1, arena: "ARENA_OPEN"},
     });
+});
+
+test("постоянный бой: включение, отметка в списке, выключение — после подтверждения", async () => {
+    await enter();
+    fireEvent.click(await screen.findByRole("button", {name: "Новый бой"}));
+    fireEvent.click(screen.getByLabelText("Приватный"));
+    fireEvent.click(screen.getByLabelText(/^Постоянный/));
+    expect(screen.queryByLabelText("Приватный")).toBeNull();
+    routes["GET /management/kept"] = () => ({body: {items: [{launch: {game: "GAME_SPIN_SWORD", bots: 10, size: 20}, battleId: "b1"}]}});
+    fireEvent.click(screen.getByRole("button", {name: "Включить постоянный бой"}));
+
+    const card = (await screen.findByText(/Постоянный бой включён/)).closest("section")!;
+    expect(sentTo("/management/battles/create")).toHaveLength(0);
+    expect(sentTo("/management/kept")[0]!.body).toEqual({
+        game: "GAME_SPIN_SWORD", private: false, loop: false, bots: 10, size: 20, departureThreshold: 21, settings: {arena: "ARENA_OPEN"},
+    });
+    expect(screen.getByText(/публичный, постоянный/)).toBeTruthy();
+
+    fireEvent.click(within(card).getByRole("button", {name: "Выключить"}));
+    expect(sentTo("/management/kept/stop")).toHaveLength(0);
+    fireEvent.click(within(card).getByRole("button", {name: "Да, выключить"}));
+    await waitFor(() => expect(sentTo("/management/kept/stop").map(c => c.body)).toEqual([{game: "GAME_SPIN_SWORD"}]));
 });
 
 test("значения по умолчанию: «вернуть как было» убирает одно, остальные остаются", async () => {
