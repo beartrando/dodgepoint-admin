@@ -1,0 +1,149 @@
+import type {Settings} from "./settings";
+
+export type Game = "GAME_SPIN_SWORD" | "GAME_DODGEPOINT";
+
+/** Нули, false и пустые списки сервер в JSON не присылает. */
+export type Battle = {
+    battleId: string;
+    game?: Game;
+    players?: number;
+    bots?: number;
+    size?: number;
+    createdAt?: string;
+    private?: boolean;
+    training?: boolean;
+    noBots?: boolean;
+    launched?: boolean;
+    loop?: boolean;
+    settings?: Settings;
+};
+
+export type Launch = {
+    game: Game;
+    bots?: number;
+    size?: number;
+    departureThreshold?: number;
+    private: boolean;
+    loop: boolean;
+    settings: Settings;
+};
+
+type Session = {accessToken: string; refreshToken: string};
+
+/** Ответ-отказ сервера; status 0 — сервер недоступен. */
+export class ApiError extends Error {
+    constructor(readonly status: number, message: string) {
+        super(message);
+    }
+}
+
+const KEY = "session";
+
+/** Сессия живёт, пока открыта вкладка. */
+const session = {
+    get: (): Session | null => JSON.parse(sessionStorage.getItem(KEY) ?? "null"),
+    set: (value: Session | null) => value ? sessionStorage.setItem(KEY, JSON.stringify(value)) : sessionStorage.removeItem(KEY),
+};
+
+let signedOut = () => {};
+let refreshing: Promise<boolean> | null = null;
+
+export const onSignedOut = (listener: () => void) => { signedOut = listener; };
+export const isSignedIn = () => session.get() !== null;
+
+export function signOut() {
+    session.set(null);
+    signedOut();
+}
+
+async function send(method: string, path: string, body?: unknown, token?: string): Promise<Response> {
+    try {
+        return await fetch(path, {
+            method,
+            cache: "no-store",
+            // Без этого заголовка gateway помечает JSON как protobuf.
+            headers: {"X-Debug-Json": "1", ...(body ? {"Content-Type": "application/json"} : {}), ...(token ? {Authorization: `Bearer ${token}`} : {})},
+            body: body ? JSON.stringify(body) : undefined,
+        });
+    } catch {
+        throw new ApiError(0, "Сервер недоступен");
+    }
+}
+
+const read = async (response: Response) => response.json().catch(() => null);
+
+export async function signIn(login: string, password: string): Promise<void> {
+    const response = await send("POST", "/auth/signIn", {login, password});
+
+    if (response.status === 401) {
+        throw new ApiError(401, "Неверный логин или пароль, либо вход временно закрыт");
+    }
+
+    const body = await read(response);
+
+    if (!response.ok || !body?.session) {
+        throw new ApiError(response.status, `Войти не удалось: ошибка ${response.status}`);
+    }
+
+    session.set({accessToken: body.session.accessToken, refreshToken: body.session.refreshToken});
+}
+
+/** Токен доступа живёт 15 минут. Запросы, получившие 401 одновременно, обновляют его один раз. */
+function refresh(): Promise<boolean> {
+    refreshing ??= (async () => {
+        const response = await send("POST", "/auth/refreshTokens", {token: session.get()?.refreshToken});
+        const body = await read(response);
+
+        if (response.status >= 500) {
+            throw new ApiError(response.status, `Ошибка сервера ${response.status}`);
+        }
+
+        if (!response.ok || !body?.session) {
+            return false;
+        }
+
+        session.set({accessToken: body.session.accessToken, refreshToken: body.session.refreshToken});
+
+        return true;
+    })().finally(() => { refreshing = null; });
+
+    return refreshing;
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const token = session.get()?.accessToken;
+    let response = await send(method, path, body, token);
+
+    if (response.status === 401) {
+        // Пока запрос шёл, токен мог обновить другой.
+        if (session.get()?.accessToken === token && !await refresh()) {
+            signOut();
+            throw new ApiError(401, "Войдите заново");
+        }
+
+        response = await send(method, path, body, session.get()?.accessToken);
+    }
+
+    const result = await read(response);
+
+    if (!response.ok) {
+        throw new ApiError(response.status, response.status === 403
+            ? "Нет прав на это действие"
+            : result?.error?.details ?? `Ошибка сервера ${response.status}`);
+    }
+
+    return result as T;
+}
+
+export const api = {
+    battles: async () => (await request<{items?: Battle[]}>("GET", "/management/battles")).items ?? [],
+    create: async (launch: Launch) => (await request<{battleId: string}>("POST", "/management/battles/create", launch)).battleId,
+    stop: async (battleId: string) => (await request<{stopped?: boolean}>("POST", "/management/battles/stop", {battleId})).stopped ?? false,
+    defaults: async (game: Game): Promise<Settings> => {
+        const {items = []} = await request<{items?: Array<{game?: Game; settings?: Settings}>}>("GET", "/management/defaults");
+
+        // Нулевое значение перечисления (Dodgepoint) в JSON не приходит.
+        return items.find(item => (item.game ?? "GAME_DODGEPOINT") === game)?.settings ?? {};
+    },
+    setDefaults: (game: Game, settings: Settings) => request<unknown>("POST", "/management/defaults", {game, settings}),
+};

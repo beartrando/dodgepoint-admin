@@ -1,0 +1,97 @@
+name: Build & Release Admin
+
+# На пуш в dev / uat / prod: новая версия vX.Y.Z по тем же правилам, что у остальных репозиториев
+# (dev — патч, uat — минорная, prod — мажорная), сборка и релиз с архивом готовых файлов.
+# Docker-образа нет: файлы раздаёт nginx (app-nginx). Тег ставится после удачной сборки.
+
+on:
+  push:
+    branches:
+      - dev
+      - uat
+      - prod
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: ${{ github.ref_name }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Test
+        run: npm test
+
+      - name: Bump version
+        run: |
+          git fetch origin 'refs/tags/*:refs/tags/*'
+
+          TAG=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n 1)
+          TAG=${TAG:-v0.0.0}
+          IFS='.' read -r MAJOR MINOR PATCH <<< "${TAG#v}"
+
+          while git tag -l "v$MAJOR.$MINOR.$PATCH" | grep -q .; do
+            case "$GITHUB_REF_NAME" in
+              dev) PATCH=$((PATCH + 1)) ;;
+              uat) MINOR=$((MINOR + 1)); PATCH=0 ;;
+              prod) MAJOR=$((MAJOR + 1)); MINOR=0; PATCH=0 ;;
+              *) echo "Unexpected branch: $GITHUB_REF_NAME" >&2; exit 1 ;;
+            esac
+          done
+
+          echo "APP_VERSION=$MAJOR.$MINOR.$PATCH" >> "$GITHUB_ENV"
+          echo "Generated version: v$MAJOR.$MINOR.$PATCH"
+
+      - name: Build
+        run: npm run build
+
+      - name: Create tag and release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ARCHIVE="dodgepoint-admin-v$APP_VERSION.tar.gz"
+          tar -czf "$ARCHIVE" -C dist .
+
+          git config user.name "GitHub Actions"
+          git config user.email "actions@github.com"
+          git tag -a "v$APP_VERSION" -m "Release v$APP_VERSION"
+          git push origin "v$APP_VERSION"
+
+          PRERELEASE=()
+          if [ "$GITHUB_REF_NAME" != "prod" ]; then PRERELEASE=(--prerelease); fi
+
+          gh release create "v$APP_VERSION" "$ARCHIVE" --verify-tag --title "v$APP_VERSION" \
+            --notes "Ветка \`$GITHUB_REF_NAME\`, коммит \`${GITHUB_SHA::7}\`" "${PRERELEASE[@]}"
+
+      - name: Write job summary
+        run: |
+          {
+            echo "## Release Summary"
+            echo ""
+            echo "| Parameter | Value |"
+            echo "|---|---|"
+            echo "| Version | **v${APP_VERSION}** |"
+            echo "| Branch | ${GITHUB_REF_NAME} |"
+            echo "| Repository | ${GITHUB_REPOSITORY} |"
+            echo "| Commit | \`${GITHUB_SHA}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
