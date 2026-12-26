@@ -35,7 +35,7 @@ beforeEach(() => {
         "GET /management/kept": () => ({body: {}}),
         "POST /management/kept": () => ({body: {battleId: "b3"}}),
         "POST /management/kept/stop": () => ({body: {battleIds: ["b1"]}}),
-        "GET /management/defaults": () => ({body: {items: [{}, {game: "GAME_SPIN_SWORD", settings: {startSwords: 7, startLives: 3}}]}}),
+        "GET /management/defaults": () => ({body: {items: [{}, {game: "GAME_SPIN_SWORD", settings: {startSwords: 7, startLives: 3, tuning: {"swords.damage": 4}}, bots: 12, size: 30}]}}),
         "POST /management/defaults": () => ({body: {}}),
     };
     vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
@@ -127,7 +127,7 @@ test("значения по умолчанию: «вернуть как было
     fireEvent.click(screen.getByRole("button", {name: "Сохранить"}));
 
     await screen.findByText("Сохранено");
-    expect(sentTo("/management/defaults")[0]!.body).toEqual({game: "GAME_SPIN_SWORD", settings: {startLives: 3}});
+    expect(sentTo("/management/defaults")[0]!.body).toEqual({game: "GAME_SPIN_SWORD", settings: {startLives: 3, tuning: {"swords.damage": 4}}, bots: 12, size: 30});
 });
 
 test("токен истёк — обновляется сам; обновить нельзя — вход заново", async () => {
@@ -227,6 +227,7 @@ test("боты и параметры идущего боя; их же — по �
     fireEvent.click(screen.getByRole("button", {name: "Да, сделать параметрами по умолчанию"}));
     await waitFor(() => expect(last("/management/defaults")).toEqual({
         game: "GAME_SPIN_SWORD", settings: {startSwords: 0, swordsOnly: true, arenaSize: 2500},
+        bots: 12, size: 30,
     }));
 });
 
@@ -237,4 +238,19 @@ test("список банов: разбанить", async () => {
     fireEvent.click(screen.getByRole("button", {name: "Разбанить"}));
     fireEvent.click(screen.getByRole("button", {name: "Да, разбанить"}));
     await waitFor(() => expect(last("/management/bans/remove")).toEqual({profileId: "p9"}));
+});
+
+test("остальные параметры: туда и обратно, ноль не теряется", () => {
+    const settings = {startSwords: 1, tuning: {"swords.damage": 0, "bot.turnRate": 90}};
+
+    expect(toSettings(toValues(settings))).toEqual(settings);
+    expect(() => toSettings({"swords.upgradeRows": "2.5"})).toThrow("целое");
+});
+
+test("новый бой: боты и места — по умолчанию, пока их не изменили", async () => {
+    await enter();
+    fireEvent.click(await screen.findByRole("button", {name: "Новый бой"}));
+    await waitFor(() => expect((screen.getByLabelText("Ботов") as HTMLInputElement).value).toBe("12"));
+    expect((screen.getByLabelText("Мест в бою") as HTMLInputElement).value).toBe("30");
+    expect(screen.getByLabelText("Урон меча").getAttribute("placeholder")).toBe("по умолчанию: 4");
 });

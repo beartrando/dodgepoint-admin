@@ -131,12 +131,15 @@ function LiveSettings({battle, onChanged}: {battle: Battle; onChanged: () => Pro
 
     return <form onSubmit={change.submit}>
         <h2>Параметры этого боя</h2>
-        <small>Жизни и мечи на входе — для тех, кто войдёт позже. Круг — для ботов, которых позовут позже. Кто окажется за новой стеной арены, будет у неё, без урона.</small>
+        <small>Жизни и мечи на входе — для тех, кто войдёт позже. Круг и поведение ботов — для тех, кого позовут позже. Кто окажется за новой стеной арены, будет у неё, без урона.</small>
         <SettingsFields values={values} onChange={setValues} hidden={FIXED}/>
         <button className="primary" disabled={change.busy}>Изменить идущий бой</button>
         {change.status}
         <Confirm title="Сделать параметрами по умолчанию" question="Все новые бои этой игры начнутся с параметрами из этой формы. Прежние значения по умолчанию заменятся." action={async () => {
-            await api.setDefaults(battle.game ?? "GAME_DODGEPOINT", toSettings(values));
+            const game = battle.game ?? "GAME_DODGEPOINT";
+
+            // Число ботов и мест — не параметры боя: остаются прежними.
+            await api.setDefaults(game, {...await api.defaults(game), settings: toSettings(values)});
         }}/>
     </form>;
 }

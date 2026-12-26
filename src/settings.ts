@@ -1,7 +1,9 @@
 /** Параметры боя — BattleSettings из контракта battle.proto; чего нет — настройка сервера. */
 export type Settings = {
     bonusWeights?: BonusWeight[];
-    [name: string]: number | boolean | string | BonusWeight[] | undefined;
+    /** Остальные параметры (TASK-199): имя → число. */
+    tuning?: Record<string, number>;
+    [name: string]: number | boolean | string | BonusWeight[] | Record<string, number> | undefined;
 };
 
 type BonusWeight = {kind: string; weight?: number};
@@ -11,8 +13,17 @@ type Field = {name: string; label: string; hint?: string} & (
     | {type: "boolean"}
 );
 
-/** Пределы проверяет и сервер: matchmaking, battle-settings.ts. */
-export const GROUPS: Array<{title: string; fields: Field[]}> = [
+/** Число из tuning: имя с точкой. */
+const num = (name: string, label: string, min: number, max: number, hint?: string, integer = false): Field =>
+    ({name, label, type: "number", min, max, integer, ...(hint ? {hint} : {})});
+
+/** Сила бонуса по редкости. */
+const strengths = (kind: string, label: string, min: number, max: number, integer = false): Field[] =>
+    ([["Common", "обычный"], ["Rare", "редкий"], ["Epic", "эпический"]] as const)
+        .map(([rarity, title]) => num(`loot.bonuses.${kind}.strength.${rarity}`, `${label}, ${title}`, min, max, undefined, integer));
+
+/** Пределы проверяет и сервер: matchmaking, battle-settings.ts и tuning.ts. */
+export const GROUPS: Array<{title: string; fields: Field[]; extra?: boolean}> = [
     {
         title: "Вход и арена",
         fields: [
@@ -47,6 +58,99 @@ export const GROUPS: Array<{title: string; fields: Field[]}> = [
             ["BONUS_WEAPON_BOOST", "Усиление оружия"],
         ] as const).map(([name, label]) => ({name, label, type: "number", min: 0, max: 1000})),
     },
+    {
+        title: "Игрок",
+        extra: true,
+        fields: [
+            num("participant.maxSpeed", "Скорость, ед/с", 10, 1000),
+            num("participant.startTime", "Разгон до полной скорости, с", 0, 10),
+            num("participant.stopTime", "Остановка без ввода, с", 0, 10),
+            num("participant.invulnerability", "Неуязвимость после удара, с", 0, 60),
+            num("participant.spawnInvulnerability", "Неуязвимость на входе, с", 0, 60),
+            num("participant.growth", "Рост за каждый ряд мечей, доля", 0, 1, "0.1 — на 10 % больше; 0 — не растёт"),
+            num("participant.startWithBlades", "Вход сразу с апгрейдом", 0, 1, "1 — да, 0 — нет", true),
+        ],
+    },
+    {
+        title: "Бой на мечах",
+        extra: true,
+        fields: [
+            num("swords.upgradeRows", "Полных рядов для апгрейда и победы", 1, 8, undefined, true),
+            num("swords.damage", "Урон меча", 0, 1000, "жизней за удар"),
+            num("swords.hitInterval", "Повтор удара при касании, с", 0.05, 60),
+            num("swords.regenTime", "Починка меча, с", 0.1, 3600),
+            num("swords.drop", "Вероятность «+1» со сломанного меча", 0, 1, "от 0 до 1"),
+            num("swords.dropDistance", "Как далеко вылетает «+1»", 0, 1000),
+        ],
+    },
+    {
+        title: "Ряды мечей",
+        extra: true,
+        fields: [
+            num("swords.health", "Здоровье меча", 0.1, 1000),
+            num("swords.speed", "Вращение первого ряда, оборотов в секунду", 0.01, 2),
+            num("swords.rowSpin", "Каждый следующий ряд быстрее, раз", 0.5, 2.5),
+            num("swords.rowFirst", "Мечей в первом ряду", 1, 100, undefined, true),
+            num("swords.rowGrowth", "В каждом следующем больше, раз", 1.5, 4),
+            num("swords.length", "Длина меча, ед", 5, 500),
+            num("swords.rowSize", "Длина в каждом следующем ряду, доля", 0.3, 1, "0.6 — на 40 % короче"),
+            num("swords.radius", "Половина толщины меча, ед", 1, 100),
+            num("swords.orbit", "Первый ряд от игрока, ед", 0, 500),
+            num("swords.rowShift", "Остальные ряды ближе к игроку на, ед", 0, 200),
+            num("swords.rowSlow", "Замедление за полный ряд, доля", 0, 0.9, "0.1 — на 10 % медленнее"),
+        ],
+    },
+    {
+        title: "Появление лутбоксов",
+        extra: true,
+        fields: [
+            num("pickup.spawnInterval", "Новый лутбокс раз в, с", 0.05, 60, "для арены диаметром 2000; на большей чаще"),
+            num("pickup.targetMin", "Держать на арене не меньше", 0, 1000, "для арены диаметром 2000"),
+            num("pickup.targetMax", "Держать на арене не больше", 0, 1000, "0 — лутбоксов нет"),
+            num("pickup.eliminationStep", "Добавить за каждое выбывание", 0, 1000),
+            num("pickup.decayDelay", "Убывают после затишья, с", 0, 3600),
+            num("pickup.decay", "Убывают в секунду", 0, 1000),
+            num("pickup.mergeDistance", "Объединять ближе, ед", 0, 500, "0 — не объединять"),
+            num("loot.rarity.Common", "Вес обычных", 0, 1000),
+            num("loot.rarity.Rare", "Вес редких", 0, 1000),
+            num("loot.rarity.Epic", "Вес эпических", 0, 1000),
+        ],
+    },
+    {
+        title: "Сила бонусов",
+        extra: true,
+        fields: [
+            ...strengths("Heart", "Жизней", 0, 1000),
+            ...strengths("Speed", "Ускорение, раз", 0.1, 10),
+            num("loot.bonuses.Speed.duration", "Ускорение, длится, с", 0.1, 3600),
+            ...strengths("Shield", "Щит, ударов", 1, 1000, true),
+            num("loot.bonuses.Shield.duration", "Щит, длится, с", 0.1, 3600),
+            ...strengths("Magnet", "Радиус магнита", 0, 5000),
+            num("loot.bonuses.Magnet.duration", "Магнит, длится, с", 0.1, 3600),
+            num("loot.magnetSpeed", "Скорость притяжения, ед/с", 0, 2000),
+            num("loot.bonuses.Blast.duration", "Временный апгрейд («взрыв»), длится, с", 0.1, 3600),
+        ],
+    },
+    {
+        title: "Поведение ботов",
+        extra: true,
+        fields: [
+            num("bot.smartShare", "Доля умных", 0, 1, "от 0 до 1; остальные — простые"),
+            num("bot.collectorShare", "Доля собирателей", 0, 1, "от 0 до 1"),
+            num("bot.rejoinDelay", "Возврат после выбывания, с", 0, 600),
+            num("bot.view", "Обзор, ед", 50, 5000),
+            num("bot.dangerDistance", "Уходить от сильного ближе, ед", 0, 5000),
+            num("bot.weakRatio", "Слабый — мечей не больше доли своих", 0, 10),
+            num("bot.rivalRows", "Нападать на лидера с рядов", 0, 8, "0 — не трогать", true),
+            num("bot.rivalMinSwords", "…если своих мечей не меньше", 0, 1000, undefined, true),
+            num("bot.rivalMinLives", "…и жизней не меньше", 0, 1000),
+            num("bot.wallMargin", "Держаться от стены, ед", 0, 5000),
+            num("bot.throttleMin", "Наименьшая скорость, доля", 0, 1),
+            num("bot.turnRate", "Поворот, градусов в секунду", 1, 3600),
+            num("bot.smartTurnRate", "Поворот умного у цели, градусов в секунду", 1, 3600),
+            num("bot.wanderAngle", "Смена курса, до градусов", 0, 180),
+        ],
+    },
 ];
 
 export const FIELDS = GROUPS.flatMap(group => group.fields);
@@ -55,6 +159,7 @@ export const FIELDS = GROUPS.flatMap(group => group.fields);
 export type Values = Record<string, string>;
 
 const isBonus = (name: string) => name.startsWith("BONUS_");
+const isTuning = (name: string) => name.includes(".");
 
 export function toValues(settings: Settings): Values {
     const values: Values = {};
@@ -62,7 +167,7 @@ export function toValues(settings: Settings): Values {
     for (const {name} of FIELDS) {
         const bonus = settings.bonusWeights?.find(item => item.kind === name);
         // Нулевой вес в JSON не приходит.
-        const value = bonus ? bonus.weight ?? 0 : settings[name];
+        const value = bonus ? bonus.weight ?? 0 : isTuning(name) ? settings.tuning?.[name] : settings[name];
 
         if (value !== undefined) values[name] = String(value);
     }
@@ -84,6 +189,7 @@ export function parseNumber(label: string, text: string, min: number, max: numbe
 export function toSettings(values: Values): Settings {
     const settings: Settings = {};
     const bonusWeights: BonusWeight[] = [];
+    const tuning: Record<string, number> = {};
 
     for (const field of FIELDS) {
         const text = values[field.name] ?? "";
@@ -96,11 +202,12 @@ export function toSettings(values: Values): Settings {
             const value = parseNumber(field.label, text, field.min, field.max, field.integer);
 
             if (isBonus(field.name)) bonusWeights.push({kind: field.name, weight: value});
+            else if (isTuning(field.name)) tuning[field.name] = value;
             else settings[field.name] = value;
         }
     }
 
-    return bonusWeights.length ? {...settings, bonusWeights} : settings;
+    return {...settings, ...(bonusWeights.length ? {bonusWeights} : {}), ...(Object.keys(tuning).length ? {tuning} : {})};
 }
 
 export const show = (value: string): string => value === "true" ? "да" : value === "false" ? "нет" : value;

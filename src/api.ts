@@ -47,6 +47,9 @@ export type Participant = {
 /** Чего нет — не меняется. */
 export type Control = {immortal?: boolean; addSwords?: number; swordsLocked?: boolean; removeUpgrade?: boolean};
 
+/** Для новых боёв; нет числа ботов или мест — настройка сервера. */
+export type Defaults = {settings: Settings; bots?: number; size?: number};
+
 export type Ban = {profileId: string; nickname?: string; bannedAt?: string};
 
 type Session = {accessToken: string; refreshToken: string};
@@ -173,11 +176,13 @@ export const api = {
     kept: async () => (await request<{items?: Kept[]}>("GET", "/management/kept")).items ?? [],
     keep: (launch: Launch) => request<unknown>("POST", "/management/kept", launch),
     unkeep: (game: Game) => request<unknown>("POST", "/management/kept/stop", {game}),
-    defaults: async (game: Game): Promise<Settings> => {
-        const {items = []} = await request<{items?: Array<{game?: Game; settings?: Settings}>}>("GET", "/management/defaults");
+    defaults: async (game: Game): Promise<Defaults> => {
+        const {items = []} = await request<{items?: Array<Partial<Defaults> & {game?: Game}>}>("GET", "/management/defaults");
 
         // Нулевое значение перечисления (Dodgepoint) в JSON не приходит.
-        return items.find(item => (item.game ?? "GAME_DODGEPOINT") === game)?.settings ?? {};
+        const {settings = {}, bots, size} = items.find(item => (item.game ?? "GAME_DODGEPOINT") === game) ?? {};
+
+        return {settings, bots, size};
     },
-    setDefaults: (game: Game, settings: Settings) => request<unknown>("POST", "/management/defaults", {game, settings}),
+    setDefaults: (game: Game, defaults: Defaults) => request<unknown>("POST", "/management/defaults", {game, ...defaults}),
 };

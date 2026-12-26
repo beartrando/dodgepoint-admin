@@ -54,7 +54,7 @@ export function Confirm({title, question, action}: {title: string; question: str
 export function SettingsFields({values, onChange, fallback = {}, reset = false, hidden = []}: {
     values: Values; onChange: (values: Values) => void; fallback?: Values; reset?: boolean; hidden?: string[];
 }) {
-    return <>{GROUPS.map(({title, fields}) => <fieldset key={title}>
+    const group = ({title, fields}: typeof GROUPS[number]) => <fieldset key={title}>
         <legend>{title}</legend>
         {fields.filter(({name}) => !hidden.includes(name)).map(field => {
             const value = values[field.name] ?? "";
@@ -75,5 +75,13 @@ export function SettingsFields({values, onChange, fallback = {}, reset = false, 
                 {field.hint && <small>{field.hint}</small>}
             </div>;
         })}
-    </fieldset>)}</>;
+    </fieldset>;
+
+    return <>
+        {GROUPS.filter(({extra}) => !extra).map(group)}
+        <details>
+            <summary>Остальные параметры</summary>
+            <div className="extra">{GROUPS.filter(({extra}) => extra).map(group)}</div>
+        </details>
+    </>;
 }

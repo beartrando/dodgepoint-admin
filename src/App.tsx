@@ -1,9 +1,9 @@
 import {useCallback, useEffect, useState} from "react";
-import {api, type Battle, type Game, isSignedIn, type Kept, onSignedOut, signIn, signOut} from "./api";
+import {api, type Battle, type Defaults as DefaultValues, type Game, isSignedIn, type Kept, onSignedOut, signIn, signOut} from "./api";
 import BattleControl from "./BattleControl";
 import {Bans} from "./Bans";
 import {Confirm, messageOf, SettingsFields, useSubmit} from "./parts";
-import {ARENAS, FIELDS, parseNumber, type Settings, show, toSettings, toValues, type Values} from "./settings";
+import {ARENAS, FIELDS, parseNumber, show, toSettings, toValues, type Values} from "./settings";
 
 declare const __APP_VERSION__: string;
 
@@ -155,7 +155,7 @@ function GameSelect({game, onChange}: {game: Game; onChange: (game: Game) => voi
 
 /** Значения по умолчанию выбранной игры; ответ для прежней игры не учитывается. */
 function useDefaults(game: Game) {
-    const [loaded, setLoaded] = useState<{game: Game; settings: Settings} | null>(null);
+    const [loaded, setLoaded] = useState<{game: Game; defaults: DefaultValues} | null>(null);
     const [error, setError] = useState("");
 
     useEffect(() => {
@@ -163,26 +163,29 @@ function useDefaults(game: Game) {
 
         setError("");
         api.defaults(game)
-            .then(settings => { if (current) setLoaded({game, settings}); })
+            .then(defaults => { if (current) setLoaded({game, defaults}); })
             .catch(e => { if (current) setError(messageOf(e)); });
 
         return () => { current = false; };
     }, [game]);
 
-    return {settings: loaded?.game === game ? loaded.settings : null, error};
+    return {defaults: loaded?.game === game ? loaded.defaults : null, error};
 }
 
 function Create({onCreated}: {onCreated: () => void}) {
     const [game, setGame] = useState<Game>("GAME_SPIN_SWORD");
     const [arena, setArena] = useState("ARENA_OPEN");
-    const [bots, setBots] = useState("10");
-    const [size, setSize] = useState("20");
+    // null — не меняли: значение по умолчанию.
+    const [ownBots, setBots] = useState<string | null>(null);
+    const [ownSize, setSize] = useState<string | null>(null);
     const [isPrivate, setPrivate] = useState(false);
     const [loop, setLoop] = useState(false);
     const [permanent, setPermanent] = useState(false);
     const [leave, setLeave] = useState(false);
     const [values, setValues] = useState<Values>({});
-    const defaults = useDefaults(game);
+    const {defaults, error: defaultsError} = useDefaults(game);
+    const bots = ownBots ?? String(defaults?.bots || 10);
+    const size = ownSize ?? String(defaults?.size ?? 20);
     const {busy, submit, status} = useSubmit(async () => {
         const seats = parseNumber("Мест в бою", size, 2, 200, true);
         const count = parseNumber("Ботов", bots, 1, 100, true);
@@ -217,8 +220,8 @@ function Create({onCreated}: {onCreated: () => void}) {
             {!permanent && <label className="check"><input type="checkbox" checked={loop} onChange={e => setLoop(e.target.checked)}/>По кругу: закончился — запустить такой же</label>}
             {(permanent || !isPrivate) && <label className="check"><input type="checkbox" checked={leave} onChange={e => setLeave(e.target.checked)}/>Боты уходят, освобождая место игрокам</label>}
         </fieldset>
-        {defaults.error && <p role="alert">Значения по умолчанию не загрузились: {defaults.error}</p>}
-        <SettingsFields values={values} onChange={setValues} fallback={toValues(defaults.settings ?? {})}/>
+        {defaultsError && <p role="alert">Значения по умолчанию не загрузились: {defaultsError}</p>}
+        <SettingsFields values={values} onChange={setValues} fallback={toValues(defaults?.settings ?? {})}/>
         {permanent && <p>Если постоянный бой этой игры уже включён, параметры подействуют со следующего боя.</p>}
         <button className="primary" disabled={busy}>{permanent ? "Включить постоянный бой" : "Создать бой"}</button>
         {status}
@@ -227,27 +230,39 @@ function Create({onCreated}: {onCreated: () => void}) {
 
 function Defaults() {
     const [game, setGame] = useState<Game>("GAME_SPIN_SWORD");
-    const {settings, error} = useDefaults(game);
+    const {defaults, error} = useDefaults(game);
 
     return <>
         <h1>Параметры по умолчанию</h1>
         <p>Действуют на новые бои, в том числе на тренировку. Идущие бои не меняются. Значение, заданное самому бою, важнее.</p>
         <GameSelect game={game} onChange={setGame}/>
         {error && <p role="alert">{error}</p>}
-        {!settings && !error && <p>Загрузка…</p>}
-        {settings && <DefaultsForm key={game} game={game} initial={settings}/>}
+        {!defaults && !error && <p>Загрузка…</p>}
+        {defaults && <DefaultsForm key={game} game={game} initial={defaults}/>}
     </>;
 }
 
-function DefaultsForm({game, initial}: {game: Game; initial: Settings}) {
-    const [values, setValues] = useState<Values>(() => toValues(initial));
+function DefaultsForm({game, initial}: {game: Game; initial: DefaultValues}) {
+    const [values, setValues] = useState<Values>(() => toValues(initial.settings));
+    const [bots, setBots] = useState(String(initial.bots ?? ""));
+    const [size, setSize] = useState(String(initial.size ?? ""));
     const {busy, submit, status} = useSubmit(async () => {
-        await api.setDefaults(game, toSettings(values));
+        await api.setDefaults(game, {
+            settings: toSettings(values),
+            ...(bots.trim() ? {bots: parseNumber("Ботов", bots, 0, 100, true)} : {}),
+            ...(size.trim() ? {size: parseNumber("Мест в бою", size, 2, 200, true)} : {}),
+        });
 
         return "Сохранено";
     });
 
     return <form onSubmit={submit}>
+        <fieldset>
+            <legend>Боты и места</legend>
+            <div className="field"><label>Ботов<input inputMode="numeric" value={bots} placeholder="как на сервере" onChange={e => setBots(e.target.value)}/></label>
+                <small>Меньше, чем мест: место нужно и игроку. На тренировку не действует</small></div>
+            <label>Мест в бою<input inputMode="numeric" value={size} placeholder="как на сервере" onChange={e => setSize(e.target.value)}/></label>
+        </fieldset>
         <SettingsFields values={values} onChange={setValues} reset/>
         <button className="primary" disabled={busy}>Сохранить</button>
         {status}
