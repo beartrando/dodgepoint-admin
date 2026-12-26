@@ -26,11 +26,12 @@ npm run build
 
 ## Выкладка
 
-Пуш в `uat` сам выкладывает версию на UAT по SSH (TASK-218): архив распаковывается в `DEPLOY_PATH/admin/vX.Y.Z`,
+Пуш в `uat` сам выкладывает версию на UAT по SSH (TASK-218): архив распаковывается в `DEPLOY_PATH/vX.Y.Z`,
 ссылка `current` переключается на него. Прежние версии остаются; вернуть — `ln -sfn vX.Y.Z current` в этой папке.
 
-Секреты окружения `uat` — те же, что у infra: `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_KEY`, `DEPLOY_PATH`.
+Секреты окружения `uat`: `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_KEY`, `DEPLOY_PATH` — папка панели на сервере,
+отдельная от проекта. Ставит их `secret/set_secrets_for_admin.pl`.
 `DEPLOY_FINGERPRINT` (SHA256 ключа сервера) — по желанию; пустой — сервер не проверяется.
 
-Файлы раздаёт `app-nginx` по адресу `/admin/` из `current`: папка `DEPLOY_PATH/admin` должна быть подключена
+Файлы раздаёт `app-nginx` по адресу `/admin/` из `current`: папка `DEPLOY_PATH` должна быть подключена
 к его контейнеру как `/var/www/dodgepoint-admin`.

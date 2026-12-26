@@ -3,7 +3,7 @@ name: Build & Release Admin
 # На пуш в dev / uat / prod: новая версия vX.Y.Z по тем же правилам, что у остальных репозиториев
 # (dev — патч, uat — минорная, prod — мажорная), сборка и релиз с архивом готовых файлов.
 # Docker-образа нет: файлы раздаёт nginx (app-nginx). Тег ставится после удачной сборки.
-# Пуш в uat ещё и выкладывает версию на сервер по SSH (TASK-218): секреты DEPLOY_* те же, что у infra.
+# Пуш в uat ещё и выкладывает версию на сервер по SSH (TASK-218): секреты DEPLOY_* окружения uat.
 
 on:
   push:
@@ -96,7 +96,7 @@ jobs:
           key: ${{ secrets.DEPLOY_KEY }}
           fingerprint: ${{ secrets.DEPLOY_FINGERPRINT }}
           source: dodgepoint-admin-v${{ env.APP_VERSION }}.tar.gz
-          target: ${{ secrets.DEPLOY_PATH }}/admin
+          target: ${{ secrets.DEPLOY_PATH }}
 
       # Версии лежат рядом, current — та, что открыта; прежнюю вернуть — ln -sfn vX.Y.Z current.
       - name: Deploy via SSH
@@ -110,7 +110,7 @@ jobs:
           command_timeout: 5m
           script: |
             set -eu
-            cd "${{ secrets.DEPLOY_PATH }}/admin"
+            cd "${{ secrets.DEPLOY_PATH }}"
             VERSION="v${{ env.APP_VERSION }}"
             ARCHIVE="dodgepoint-admin-$VERSION.tar.gz"
             mkdir -p "$VERSION"
