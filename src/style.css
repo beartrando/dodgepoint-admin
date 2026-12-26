@@ -43,3 +43,8 @@ dd { margin: 0; }
 label input.amount, input.amount { width: 6rem; }
 summary { cursor: pointer; padding: 8px 0; }
 .extra { display: grid; gap: 16px; margin-top: 8px; }
+button.small { min-height: 28px; min-width: 28px; padding: 2px 8px; border-radius: 6px; font-size: .875rem; }
+button[aria-pressed="true"] { border-color: var(--accent); }
+form.swords { display: flex; align-items: center; gap: 4px; }
+input.count { width: 4rem; min-height: 28px; padding: 2px 6px; border-radius: 6px; text-align: center; }
+input[aria-invalid="true"] { border-color: var(--danger); }

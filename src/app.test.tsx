@@ -16,6 +16,8 @@ const sentTo = (path: string, method = "POST") => calls.filter(call => call.path
 beforeEach(() => {
     calls = [];
     sessionStorage.clear();
+    let pins: string[] = [];
+    let presets: any[] = [];
     routes = {
         "POST /auth/signIn": ({body}) => body.password === "right password" ? session(1) : {status: 401, body: {error: {}}},
         "GET /management/battles": () => ({body: {items: [BATTLE]}}),
@@ -29,6 +31,11 @@ beforeEach(() => {
         "POST /management/battles/settings": () => ({body: {}}),
         "POST /management/battles/bots": () => ({body: {}}),
         "POST /management/battles/kick": () => ({body: {}}),
+        "GET /management/pins": () => ({body: {profileIds: pins}}),
+        "POST /management/pins": ({body}) => { pins = body.pinned ? [body.profileId] : []; return {body: {}}; },
+        "GET /management/presets": () => ({body: {items: presets}}),
+        "POST /management/presets": ({body}) => { presets = [...presets.filter(p => p.name !== body.name), {id: body.name, ...body}]; return {body: {}}; },
+        "POST /management/presets/remove": ({body}) => { presets = presets.filter(p => p.id !== body.id); return {body: {}}; },
         "GET /management/bans": () => ({body: {items: [{profileId: "p9", nickname: "Злюка"}]}}),
         "POST /management/bans": () => ({body: {}}),
         "POST /management/bans/remove": () => ({body: {}}),
@@ -180,12 +187,10 @@ test("участник: каждая кнопка меняет только св
     const steps: Array<[() => HTMLElement, object]> = [
         [() => row("Лена").getByLabelText("Бессмертный"), {immortal: true}],
         [() => row("Лена").getByLabelText("Число мечей зафиксировано"), {swordsLocked: false}],
-        [() => row("Лена").getByRole("button", {name: "Добавить мечи"}), {addSwords: 25}],
-        [() => row("Лена").getByRole("button", {name: "Убрать мечи"}), {addSwords: -25}],
+        [() => row("Лена").getByRole("button", {name: "Добавить меч"}), {addSwords: 1}],
+        [() => row("Лена").getByRole("button", {name: "Убрать меч"}), {addSwords: -1}],
         [() => row("Лена").getByRole("button", {name: "Снять апгрейд"}), {removeUpgrade: true}],
     ];
-
-    fireEvent.change(row("Лена").getByLabelText("Сколько мечей"), {target: {value: "25"}});
 
     for (const [button, change] of steps) {
         await waitFor(() => expect((button() as HTMLButtonElement).disabled).toBe(false));
@@ -195,6 +200,48 @@ test("участник: каждая кнопка меняет только св
 
     expect(sentTo(path)).toHaveLength(steps.length);
     expect(row("Робот").queryByRole("button", {name: "Снять апгрейд"})).toBeNull();
+});
+
+test("число мечей: обновляется само, пока поле не в фокусе; введённое — станет числом мечей", async () => {
+    const row = await control();
+    const path = "GET /management/battles/participants?battleId=b1";
+    const swords = (count: number) => { routes[path] = () => ({body: {items: [{profileId: "p1", nickname: "Лена", active: true, lives: 5, swords: count}]}}); };
+    const field = () => row("Лена").getByLabelText("Мечей") as HTMLInputElement;
+
+    expect(field().value).toBe("40");
+    swords(44);
+    await waitFor(() => expect(field().value).toBe("44"), {timeout: 4000});
+
+    field().focus();
+    fireEvent.change(field(), {target: {value: "100"}});
+    swords(50);
+    const seen = sentTo("/management/battles/participants?battleId=b1", "GET").length;
+    await waitFor(() => expect(sentTo("/management/battles/participants?battleId=b1", "GET").length).toBeGreaterThan(seen), {timeout: 4000});
+    expect(field().value).toBe("100");
+
+    fireEvent.click(row("Лена").getByRole("button", {name: "Задать число мечей"}));
+    await waitFor(() => expect(last("/management/battles/participant")).toEqual({battleId: "b1", profileId: "p1", addSwords: 50}));
+    await waitFor(() => expect(field().value).toBe("50"));
+
+    field().focus();
+    fireEvent.change(field(), {target: {value: "1001"}});
+    expect((row("Лена").getByRole("button", {name: "Задать число мечей"}) as HTMLButtonElement).disabled).toBe(true);
+}, 15000);
+
+test("закреплённый — первым и после перезагрузки страницы", async () => {
+    const row = await control();
+    const names = () => screen.getAllByRole("listitem").map(item => item.getAttribute("aria-label")).filter(Boolean);
+
+    expect(names()).toEqual(["Лена", "Робот"]);
+    fireEvent.click(row("Робот").getByRole("button", {name: "Закрепить"}));
+    await waitFor(() => expect(names()).toEqual(["Робот", "Лена"]));
+
+    cleanup();
+    sessionStorage.clear();
+    const again = await control();
+    await waitFor(() => expect(names()).toEqual(["Робот", "Лена"]));
+    fireEvent.click(again("Робот").getByRole("button", {name: "Открепить"}));
+    await waitFor(() => expect(names()).toEqual(["Лена", "Робот"]));
 });
 
 test("кик и бан — после подтверждения; бота банить нельзя", async () => {
@@ -285,4 +332,39 @@ test("TASK-223: смена пароля — проверка до отправк
 
     fireEvent.click(screen.getByRole("button", {name: "Баны"}));
     await waitFor(() => expect(sentTo("/management/bans", "GET").at(-1)?.token).toBe("a5"));
+});
+
+test("набор параметров: сохранить, заполнить им форму, заменить — с подтверждением, удалить", async () => {
+    await enter();
+    fireEvent.click(await screen.findByRole("button", {name: "Новый бой"}));
+    const set = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), {target: {value}});
+    const value = (label: string) => (screen.getByLabelText(label) as HTMLInputElement).value;
+
+    await waitFor(() => expect(value("Мест в бою")).toBe("30"));
+    set("Ботов", "15");
+    set("Скорость боя", "0.5");
+    set("Арена", "ARENA_COLUMN");
+    set("Сохранить форму как", "Мясотест");
+    fireEvent.click(screen.getByRole("button", {name: "Сохранить набор"}));
+    await screen.findByText("Набор сохранён");
+    expect(last("/management/presets")).toEqual({name: "Мясотест", data: {game: "GAME_SPIN_SWORD", bots: 15, size: 30, settings: {speed: 0.5, arena: "ARENA_COLUMN"}}});
+    expect(sentTo("/management/battles/create")).toHaveLength(0);
+
+    set("Ботов", "3");
+    set("Скорость боя", "");
+    set("Жизней на входе", "9");
+    set("Арена", "ARENA_OPEN");
+    set("Набор", "Мясотест");
+    fireEvent.click(screen.getByRole("button", {name: "Заполнить форму"}));
+    expect([value("Ботов"), value("Скорость боя"), value("Жизней на входе"), value("Арена")]).toEqual(["15", "0.5", "", "ARENA_COLUMN"]);
+
+    set("Сохранить форму как", "Мясотест");
+    fireEvent.click(screen.getByRole("button", {name: "Заменить набор"}));
+    expect(sentTo("/management/presets")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", {name: "Да, заменить набор"}));
+    await waitFor(() => expect(sentTo("/management/presets")).toHaveLength(2));
+
+    fireEvent.click(screen.getByRole("button", {name: "Удалить набор"}));
+    fireEvent.click(screen.getByRole("button", {name: "Да, удалить набор"}));
+    await screen.findByText("сохранённых нет");
 });

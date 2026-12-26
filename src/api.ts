@@ -50,6 +50,9 @@ export type Control = {immortal?: boolean; addSwords?: number; swordsLocked?: bo
 /** Для новых боёв; нет числа ботов или мест — настройка сервера. */
 export type Defaults = {settings: Settings; bots?: number; size?: number};
 
+/** Набор параметров под именем (TASK-227); хранится на сервере. */
+export type Preset = {id: string; name: string; game: Game; data: Defaults};
+
 export type Ban = {profileId: string; nickname?: string; bannedAt?: string};
 
 type Session = {accessToken: string; refreshToken: string};
@@ -196,5 +199,14 @@ export const api = {
 
         return {settings, bots, size};
     },
+    presets: async (): Promise<Preset[]> => {
+        const {items = []} = await request<{items?: Array<{id: string; name: string; data?: Partial<Defaults> & {game?: Game}}>}>("GET", "/management/presets");
+
+        return items.map(({id, name, data: {game = "GAME_DODGEPOINT" as Game, settings = {}, bots, size} = {}}) => ({id, name, game, data: {settings, bots, size}}));
+    },
+    savePreset: (game: Game, name: string, data: Defaults) => request<unknown>("POST", "/management/presets", {name, data: {game, ...data}}),
+    deletePreset: (id: string) => request<unknown>("POST", "/management/presets/remove", {id}),
+    pins: async () => (await request<{profileIds?: string[]}>("GET", "/management/pins")).profileIds ?? [],
+    setPin: (profileId: string, pinned: boolean) => request<unknown>("POST", "/management/pins", {profileId, pinned}),
     setDefaults: (game: Game, defaults: Defaults) => request<unknown>("POST", "/management/defaults", {game, ...defaults}),
 };

@@ -1,11 +1,13 @@
 import {useCallback, useEffect, useState} from "react";
 import {api, type Battle, type Control, type Participant} from "./api";
+import Presets from "./Presets";
 import {Confirm, messageOf, SettingsFields, useSubmit} from "./parts";
 import {parseNumber, toSettings, toValues, type Values} from "./settings";
 
 const REFRESH = 2000;
 const UPGRADED = "SWORD_SKIN_BLADE";
 const SKINS: Record<string, string> = {SWORD_SKIN_ROCK: "камень", SWORD_SKIN_SCISSORS: "ножницы", SWORD_SKIN_PAPER: "бумага", [UPGRADED]: "мечи"};
+const MAX_SWORDS = 1000;
 /** На ходу не меняется. */
 const FIXED = ["swordsOnly"];
 
@@ -14,6 +16,21 @@ export default function BattleControl({battle, onChanged}: {battle: Battle; onCh
     const {battleId} = battle;
     const [items, setItems] = useState<Participant[] | null>(null);
     const [error, setError] = useState("");
+    // Закреплённые — на сервере, для всех боёв (TASK-226).
+    const [pins, setPins] = useState<string[]>([]);
+
+    useEffect(() => { api.pins().then(setPins, e => setError(messageOf(e))); }, []);
+
+    const togglePin = async (profileId: string) => {
+        const pinned = !pins.includes(profileId);
+
+        try {
+            await api.setPin(profileId, pinned);
+            setPins(now => [...now.filter(id => id !== profileId), ...(pinned ? [profileId] : [])]);
+        } catch (e) {
+            setError(messageOf(e));
+        }
+    };
 
     const load = useCallback(async () => {
         try {
@@ -31,8 +48,9 @@ export default function BattleControl({battle, onChanged}: {battle: Battle; onCh
         return () => clearInterval(timer);
     }, [load]);
 
-    // Сначала люди; порядок не скачет от обновления к обновлению.
-    const sorted = items && [...items].sort((a, b) => Number(a.bot ?? false) - Number(b.bot ?? false) || a.profileId.localeCompare(b.profileId));
+    // Сначала закреплённые, потом люди; порядок не скачет от обновления к обновлению.
+    const sorted = items && [...items].sort((a, b) => Number(pins.includes(b.profileId)) - Number(pins.includes(a.profileId))
+        || Number(a.bot ?? false) - Number(b.bot ?? false) || a.profileId.localeCompare(b.profileId));
 
     return <div className="control">
         <p className="muted">Всё, кроме бана, действует до конца этого боя. Бессмертие и фиксацию мечей игрокам не показываем.</p>
@@ -41,19 +59,31 @@ export default function BattleControl({battle, onChanged}: {battle: Battle; onCh
         {!items && !error && <p>Загрузка…</p>}
         {sorted?.length === 0 && <p>В бою никого.</p>}
         <ul className="participants">{sorted?.map(item =>
-            <ParticipantRow key={item.profileId} battleId={battleId} item={item} onChanged={load}/>)}</ul>
+            <ParticipantRow key={item.profileId} battleId={battleId} item={item} onChanged={load}
+                pinned={pins.includes(item.profileId)} onPin={() => void togglePin(item.profileId)}/>)}</ul>
         {!battle.noBots && <Bots battle={battle} onChanged={async () => { await Promise.all([load(), onChanged()]); }}/>}
         <LiveSettings battle={battle} onChanged={onChanged}/>
     </div>;
 }
 
-function ParticipantRow({battleId, item, onChanged}: {battleId: string; item: Participant; onChanged: () => Promise<void>}) {
+type RowProps = {battleId: string; item: Participant; pinned: boolean; onPin: () => void; onChanged: () => Promise<void>};
+
+function ParticipantRow({battleId, item, pinned, onPin, onChanged}: RowProps) {
     const {profileId, bot = false, active = false, immortal = false, swordsLocked = false} = item;
-    const [amount, setAmount] = useState("10");
-    const [next, setNext] = useState<Control | null>(null);
+    /** target — сколько мечей должно стать. */
+    const [next, setNext] = useState<Control | {target: number} | null>(null);
     const name = item.nickname || profileId;
     const {busy, submit, status} = useSubmit(async () => {
-        await api.control(battleId, profileId, next!);
+        if ("target" in next!) {
+            // Сервер прибавляет и убавляет: разница — от числа мечей в эту минуту.
+            const now = (await api.participants(battleId)).find(p => p.profileId === profileId)?.swords ?? 0;
+            const addSwords = Math.max(-MAX_SWORDS, next.target - now);
+
+            if (addSwords) await api.control(battleId, profileId, {addSwords});
+        } else {
+            await api.control(battleId, profileId, next!);
+        }
+
         await onChanged();
     });
 
@@ -63,29 +93,21 @@ function ParticipantRow({battleId, item, onChanged}: {battleId: string; item: Pa
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [next]);
 
-    const swords = (sign: 1 | -1) => {
-        const count = Math.floor(Number(amount));
-
-        if (count >= 1 && count <= 1000) setNext({addSwords: sign * count});
-    };
-
     return <li aria-label={name}>
         <div className="row">
+            <button type="button" className="small" aria-pressed={pinned} onClick={onPin}>{pinned ? "Открепить" : "Закрепить"}</button>
             <strong>{name}</strong>
             <span className="muted">{bot ? "бот" : "игрок"}</span>
             {active
-                ? <span>жизней {Math.ceil(item.lives ?? 0)}, мечей {item.swords ?? 0}{item.skin && SKINS[item.skin] && `, вид: ${SKINS[item.skin]}`}</span>
+                ? <span>жизней {Math.ceil(item.lives ?? 0)}{item.skin && SKINS[item.skin] && `, вид: ${SKINS[item.skin]}`}</span>
                 : <span className="muted">выбыл</span>}
         </div>
         <div className="row">
             {active && <>
                 <label className="check"><input type="checkbox" checked={immortal} disabled={busy} onChange={() => setNext({immortal: !immortal})}/>Бессмертный</label>
                 <label className="check"><input type="checkbox" checked={swordsLocked} disabled={busy} onChange={() => setNext({swordsLocked: !swordsLocked})}/>Число мечей зафиксировано</label>
-                <span className="row">
-                    <input className="amount" inputMode="numeric" aria-label="Сколько мечей" value={amount} onChange={e => setAmount(e.target.value)}/>
-                    <button disabled={busy} onClick={() => swords(1)}>Добавить мечи</button>
-                    <button disabled={busy} onClick={() => swords(-1)}>Убрать мечи</button>
-                </span>
+                <Swords count={item.swords ?? 0} sent={next && "target" in next ? next.target : null} busy={busy}
+                    onAdd={addSwords => setNext({addSwords})} onSet={target => setNext({target})}/>
                 {item.skin === UPGRADED && <button disabled={busy} onClick={() => setNext({removeUpgrade: true})}>Снять апгрейд</button>}
             </>}
             {bot
@@ -98,6 +120,34 @@ function ParticipantRow({battleId, item, onChanged}: {battleId: string; item: Pa
         {active && swordsLocked && <small>Пока мечи зафиксированы, победа этому участнику не засчитывается.</small>}
         {status}
     </li>;
+}
+
+type SwordsProps = {count: number; sent: number | null; busy: boolean; onAdd: (count: number) => void; onSet: (count: number) => void};
+
+/** Число мечей (TASK-226): обновляется само, пока поле не в фокусе; в фокусе — ввод нового числа. */
+function Swords({count, sent, busy, onAdd, onSet}: SwordsProps) {
+    const [draft, setDraft] = useState<string | null>(null);
+    const target = /^\d{1,4}$/.test(draft?.trim() ?? "") ? Number(draft) : NaN;
+    const valid = target <= MAX_SWORDS;
+
+    return <form className="swords" onSubmit={e => {
+        e.preventDefault();
+
+        if (busy || !valid) return;
+
+        onSet(target);
+        // Уход из поля снова включает обновление.
+        (document.activeElement as HTMLElement | null)?.blur();
+    }}>
+        <span>мечей</span>
+        <button type="button" className="small" aria-label="Убрать меч" disabled={busy || !count} onClick={() => onAdd(-1)}>−</button>
+        <input className="count" inputMode="numeric" aria-label="Мечей" title="Введите число и нажмите Enter" value={draft ?? String(sent ?? count)}
+            aria-invalid={draft !== null && !valid} onFocus={e => { setDraft(String(count)); e.target.select(); }} onBlur={() => setDraft(null)}
+            onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === "Escape") e.currentTarget.blur(); }}/>
+        <button type="button" className="small" aria-label="Добавить меч" disabled={busy || count >= MAX_SWORDS} onClick={() => onAdd(1)}>+</button>
+        {/* Нажатие не должно уводить фокус: с ним пропало бы введённое. */}
+        {draft !== null && <button className="small" aria-label="Задать число мечей" disabled={busy || !valid} onMouseDown={e => e.preventDefault()}>✓</button>}
+    </form>;
 }
 
 function Bots({battle, onChanged}: {battle: Battle; onChanged: () => Promise<void>}) {
@@ -131,7 +181,9 @@ function LiveSettings({battle, onChanged}: {battle: Battle; onChanged: () => Pro
 
     return <form onSubmit={change.submit}>
         <h2>Параметры этого боя</h2>
-        <small>Жизни и мечи на входе — для тех, кто войдёт позже. Круг и поведение ботов — для тех, кого позовут позже. Кто окажется за новой стеной арены, будет у неё, без урона.</small>
+        <small>Жизни и мечи на входе — для тех, кто войдёт позже. Круг и поведение ботов — для тех, кого позовут позже; вход ботов по очереди — только с начала боя. Кто окажется за новой стеной арены, будет у неё, без урона.</small>
+        <Presets game={battle.game ?? "GAME_DODGEPOINT"} current={() => ({settings: toSettings(values)})}
+            onApply={({settings}) => setValues({...toValues(settings), ...Object.fromEntries(FIXED.flatMap(name => values[name] === undefined ? [] : [[name, values[name]]]))})}/>
         <SettingsFields values={values} onChange={setValues} hidden={FIXED}/>
         <button className="primary" disabled={change.busy}>Изменить идущий бой</button>
         {change.status}

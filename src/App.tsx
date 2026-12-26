@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useState} from "react";
 import {api, type Battle, type Defaults as DefaultValues, type Game, isSignedIn, type Kept, onSignedOut, signIn, signOut} from "./api";
 import BattleControl from "./BattleControl";
+import Presets from "./Presets";
 import {Bans} from "./Bans";
 import {Password} from "./Password";
 import {Confirm, messageOf, SettingsFields, useSubmit} from "./parts";
@@ -207,6 +208,14 @@ function Create({onCreated}: {onCreated: () => void}) {
 
     return <form onSubmit={submit}>
         <h1>Новый бой</h1>
+        <Presets key={game} game={game} current={() => ({
+            settings: {...toSettings(values), arena}, bots: parseNumber("Ботов", bots, 1, 100, true), size: parseNumber("Мест в бою", size, 2, 200, true),
+        })} onApply={({settings, bots, size}) => {
+            setValues(toValues(settings));
+            setArena(String(settings.arena ?? "ARENA_OPEN"));
+            setBots(bots === undefined ? null : String(bots));
+            setSize(size === undefined ? null : String(size));
+        }}/>
         <fieldset>
             <legend>Бой</legend>
             <GameSelect game={game} onChange={setGame}/>
@@ -248,17 +257,23 @@ function DefaultsForm({game, initial}: {game: Game; initial: DefaultValues}) {
     const [values, setValues] = useState<Values>(() => toValues(initial.settings));
     const [bots, setBots] = useState(String(initial.bots ?? ""));
     const [size, setSize] = useState(String(initial.size ?? ""));
+    const current = (): DefaultValues => ({
+        settings: toSettings(values),
+        ...(bots.trim() ? {bots: parseNumber("Ботов", bots, 0, 100, true)} : {}),
+        ...(size.trim() ? {size: parseNumber("Мест в бою", size, 2, 200, true)} : {}),
+    });
     const {busy, submit, status} = useSubmit(async () => {
-        await api.setDefaults(game, {
-            settings: toSettings(values),
-            ...(bots.trim() ? {bots: parseNumber("Ботов", bots, 0, 100, true)} : {}),
-            ...(size.trim() ? {size: parseNumber("Мест в бою", size, 2, 200, true)} : {}),
-        });
+        await api.setDefaults(game, current());
 
         return "Сохранено";
     });
 
     return <form onSubmit={submit}>
+        <Presets game={game} current={current} onApply={data => {
+            setValues(toValues(data.settings));
+            setBots(String(data.bots ?? ""));
+            setSize(String(data.size ?? ""));
+        }}/>
         <fieldset>
             <legend>Боты и места</legend>
             <div className="field"><label>Ботов<input inputMode="numeric" value={bots} placeholder="как на сервере" onChange={e => setBots(e.target.value)}/></label>

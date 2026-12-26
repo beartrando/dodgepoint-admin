@@ -76,6 +76,8 @@ export const GROUPS: Array<{title: string; fields: Field[]; extra?: boolean}> = 
         extra: true,
         fields: [
             num("swords.upgradeRows", "Полных рядов для апгрейда и победы", 1, 8, undefined, true),
+            num("swords.kindEdge", "Камень, ножницы, бумага: сильный сильнее, раз", 0, 1000, "0 — бьёт всегда и урона не получает; 1 — равны", true),
+            num("swords.upgradeEdge", "Мечи сильнее рук, раз", 0, 1000, "0 — бьют всегда и урона не получают; 1 — равны", true),
             num("swords.damage", "Урон меча", 0, 1000, "жизней за удар"),
             num("swords.hitInterval", "Повтор удара при касании, с", 0.05, 60),
             num("swords.regenTime", "Починка меча, с", 0.1, 3600),
@@ -127,12 +129,26 @@ export const GROUPS: Array<{title: string; fields: Field[]; extra?: boolean}> = 
         ],
     },
     {
+        title: "Боты: вход и выход",
+        extra: true,
+        fields: [
+            num("bot.joinDelay", "Первый входит через, с", 0, 60, "после создания боя"),
+            num("bot.joinInterval", "Следующий — ещё через, с", 0, 10, "0 — все сразу"),
+            num("bot.startSwords", "Мечей у бота на входе", 0, 1000, "не задано — как у всех", true),
+            num("bot.startLives", "Жизней у бота на входе", 1, 1000, "не задано — как у всех", true),
+            num("bot.rejoin", "Возвращаются после выбывания", 0, 1, "1 — да, 0 — нет, и замены им не будет", true),
+            num("bot.rejoinDelay", "Возврат после выбывания через, с", 0, 600),
+            num("bot.leave", "Уходят, освобождая место", 0, 1, "1 — да, 0 — нет. Из приватного боя не уходят никогда", true),
+            num("bot.leaveFrom", "Уходят, когда участников не меньше", 2, 200, "вместе с ботами", true),
+            num("bot.leaveInterval", "Решают, уйти ли, раз в, с", 1, 600, "уходят по одному, чем теснее, тем чаще"),
+        ],
+    },
+    {
         title: "Поведение ботов",
         extra: true,
         fields: [
             num("bot.smartShare", "Доля умных", 0, 1, "от 0 до 1; остальные — простые"),
             num("bot.collectorShare", "Доля собирателей", 0, 1, "от 0 до 1"),
-            num("bot.rejoinDelay", "Возврат после выбывания, с", 0, 600),
             num("bot.view", "Обзор, ед", 50, 5000),
             num("bot.dangerDistance", "Уходить от сильного ближе, ед", 0, 5000),
             num("bot.weakRatio", "Слабый — мечей не больше доли своих", 0, 10),
