@@ -104,12 +104,7 @@ export const GROUPS: Array<{title: string; fields: Field[]; extra?: boolean}> = 
         title: "Появление лутбоксов",
         extra: true,
         fields: [
-            num("pickup.spawnInterval", "Новый лутбокс раз в, с", 0.05, 60, "для арены диаметром 2000; на большей чаще"),
-            num("pickup.targetMin", "Держать на арене не меньше", 0, 1000, "для арены диаметром 2000"),
-            num("pickup.targetMax", "Держать на арене не больше", 0, 1000, "0 — лутбоксов нет"),
-            num("pickup.eliminationStep", "Добавить за каждое выбывание", 0, 1000),
-            num("pickup.decayDelay", "Убывают после затишья, с", 0, 3600),
-            num("pickup.decay", "Убывают в секунду", 0, 1000),
+            num("pickup.spawnInterval", "Новый лутбокс раз в, с", 0, 60, "0 — лутбоксов нет; для арены диаметром 2000, на большей чаще"),
             num("pickup.mergeDistance", "Объединять ближе, ед", 0, 500, "0 — не объединять"),
             num("loot.rarity.Common", "Вес обычных", 0, 1000),
             num("loot.rarity.Rare", "Вес редких", 0, 1000),
