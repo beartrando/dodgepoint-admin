@@ -2,6 +2,7 @@ import {useCallback, useEffect, useState} from "react";
 import {api, type Battle, type Defaults as DefaultValues, type Game, isSignedIn, type Kept, onSignedOut, signIn, signOut} from "./api";
 import BattleControl from "./BattleControl";
 import {Bans} from "./Bans";
+import {Password} from "./Password";
 import {Confirm, messageOf, SettingsFields, useSubmit} from "./parts";
 import {ARENAS, FIELDS, parseNumber, show, toSettings, toValues, type Values} from "./settings";
 
@@ -9,7 +10,7 @@ declare const __APP_VERSION__: string;
 
 const GAMES: Record<Game, string> = {GAME_SPIN_SWORD: "Spin Sword Arena", GAME_DODGEPOINT: "Dodgepoint"};
 const REFRESH = 3000;
-const TABS = {battles: "Бои", create: "Новый бой", defaults: "По умолчанию", bans: "Баны"};
+const TABS = {battles: "Бои", create: "Новый бой", defaults: "По умолчанию", bans: "Баны", password: "Пароль"};
 
 export default function App() {
     const [signedIn, setSignedIn] = useState(isSignedIn);
@@ -32,6 +33,7 @@ export default function App() {
             {tab === "create" && <Create onCreated={() => setTab("battles")}/>}
             {tab === "defaults" && <Defaults/>}
             {tab === "bans" && <Bans/>}
+            {tab === "password" && <Password/>}
         </main>
     </>;
 }

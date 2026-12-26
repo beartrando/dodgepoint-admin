@@ -56,7 +56,7 @@ type Session = {accessToken: string; refreshToken: string};
 
 /** Ответ-отказ сервера; status 0 — сервер недоступен. */
 export class ApiError extends Error {
-    constructor(readonly status: number, message: string) {
+    constructor(readonly status: number, message: string, readonly code?: number | string) {
         super(message);
     }
 }
@@ -153,10 +153,22 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     if (!response.ok) {
         throw new ApiError(response.status, response.status === 403
             ? "Нет прав на это действие"
-            : result?.error?.details ?? `Ошибка сервера ${response.status}`);
+            : result?.error?.details ?? `Ошибка сервера ${response.status}`, result?.error?.code);
     }
 
     return result as T;
+}
+
+/** Сменить свой пароль (TASK-223): остальные входы закрываются, этот продолжается с новыми токенами. */
+export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
+    const body = await request<{session: Session}>("POST", "/auth/changePassword", {currentPassword, newPassword}).catch(e => {
+        // ACCESS_DENIED из common/error.proto.
+        throw e instanceof ApiError && e.code === 2
+            ? new ApiError(e.status, "Текущий пароль неверный. После пяти ошибок подряд вход закрывается на 15 минут")
+            : e;
+    });
+
+    session.set({accessToken: body.session.accessToken, refreshToken: body.session.refreshToken});
 }
 
 export const api = {

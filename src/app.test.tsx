@@ -254,3 +254,35 @@ test("новый бой: боты и места — по умолчанию, п�
     expect((screen.getByLabelText("Мест в бою") as HTMLInputElement).value).toBe("30");
     expect(screen.getByLabelText("Урон меча").getAttribute("placeholder")).toBe("по умолчанию: 4");
 });
+
+test("TASK-223: смена пароля — проверка до отправки, отказ сервера, дальше работа с новым токеном", async () => {
+    routes["POST /auth/changePassword"] = ({body}) => body.currentPassword === "right password"
+        ? session(5) : {status: 400, body: {error: {code: 2, details: "Invalid login or password"}}};
+    await enter();
+    fireEvent.click(await screen.findByRole("button", {name: "Пароль"}));
+
+    const fill = (current: string, next: string, repeat = next) => {
+        fireEvent.change(screen.getByLabelText("Текущий пароль"), {target: {value: current}});
+        fireEvent.change(screen.getByLabelText("Новый пароль"), {target: {value: next}});
+        fireEvent.change(screen.getByLabelText("Новый пароль ещё раз"), {target: {value: repeat}});
+        fireEvent.click(screen.getByRole("button", {name: "Сменить пароль"}));
+    };
+
+    fill("right password", "short");
+    expect((await screen.findByRole("alert")).textContent).toContain("короче 10");
+    fill("right password", "brand new password", "brand new passw0rd");
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("не совпадают"));
+    expect(sentTo("/auth/changePassword")).toHaveLength(0);
+
+    fill("wrong password", "brand new password");
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Текущий пароль неверный"));
+    expect(sentTo("/auth/changePassword")).toHaveLength(1);
+
+    fill("right password", "brand new password");
+    expect((await screen.findByRole("status")).textContent).toContain("Пароль изменён");
+    expect(sentTo("/auth/changePassword")[1]!.body).toEqual({currentPassword: "right password", newPassword: "brand new password"});
+    expect((screen.getByLabelText("Новый пароль") as HTMLInputElement).value).toBe("");
+
+    fireEvent.click(screen.getByRole("button", {name: "Баны"}));
+    await waitFor(() => expect(sentTo("/management/bans", "GET").at(-1)?.token).toBe("a5"));
+});
