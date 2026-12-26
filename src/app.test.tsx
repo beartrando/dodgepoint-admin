@@ -368,3 +368,16 @@ test("набор параметров: сохранить, заполнить и
     fireEvent.click(screen.getByRole("button", {name: "Да, удалить набор"}));
     await screen.findByText("сохранённых нет");
 });
+
+test("«Разрушить базу» (TASK-209): запускается новым боем, на ходу и по умолчанию команды не задать", async () => {
+    routes["GET /management/battles"] = () => ({body: {items: [{...BATTLE, settings: {startSwords: 0, tuning: {"bases.teams": 3, "bases.health": 500}}}]}});
+    await enter();
+    fireEvent.click(await screen.findByRole("button", {name: "Новый бой"}));
+    fireEvent.change(await screen.findByLabelText("Команд, у каждой своя база"), {target: {value: "2"}});
+    fireEvent.click(screen.getByRole("button", {name: "Создать бой"}));
+    await waitFor(() => expect(sentTo("/management/battles/create").at(-1)?.body.settings.tuning).toEqual({"bases.teams": 2}));
+
+    fireEvent.click(screen.getByRole("button", {name: "По умолчанию"}));
+    expect(await screen.findByLabelText("Прочность базы")).toBeTruthy();
+    expect(screen.queryByLabelText("Команд, у каждой своя база")).toBeNull();
+});

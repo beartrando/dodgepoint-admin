@@ -5,7 +5,7 @@ import Presets from "./Presets";
 import {Bans} from "./Bans";
 import {Password} from "./Password";
 import {Confirm, messageOf, SettingsFields, useSubmit} from "./parts";
-import {ARENAS, FIELDS, parseNumber, show, toSettings, toValues, type Values} from "./settings";
+import {ARENAS, FIELDS, MODE, parseNumber, show, toSettings, toValues, type Values, without} from "./settings";
 
 declare const __APP_VERSION__: string;
 
@@ -270,7 +270,7 @@ function DefaultsForm({game, initial}: {game: Game; initial: DefaultValues}) {
 
     return <form onSubmit={submit}>
         <Presets game={game} current={current} onApply={data => {
-            setValues(toValues(data.settings));
+            setValues(without(toValues(data.settings), MODE));
             setBots(String(data.bots ?? ""));
             setSize(String(data.size ?? ""));
         }}/>
@@ -280,7 +280,7 @@ function DefaultsForm({game, initial}: {game: Game; initial: DefaultValues}) {
                 <small>Меньше, чем мест: место нужно и игроку. На тренировку не действует</small></div>
             <label>Мест в бою<input inputMode="numeric" value={size} placeholder="как на сервере" onChange={e => setSize(e.target.value)}/></label>
         </fieldset>
-        <SettingsFields values={values} onChange={setValues} reset/>
+        <SettingsFields values={values} onChange={setValues} hidden={MODE} reset/>
         <button className="primary" disabled={busy}>Сохранить</button>
         {status}
     </form>;

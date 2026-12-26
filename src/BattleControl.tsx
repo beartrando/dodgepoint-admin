@@ -2,14 +2,14 @@ import {useCallback, useEffect, useState} from "react";
 import {api, type Battle, type Control, type Participant} from "./api";
 import Presets from "./Presets";
 import {Confirm, messageOf, SettingsFields, useSubmit} from "./parts";
-import {parseNumber, toSettings, toValues, type Values} from "./settings";
+import {MODE, parseNumber, toSettings, toValues, type Values, without} from "./settings";
 
 const REFRESH = 2000;
 const UPGRADED = "SWORD_SKIN_BLADE";
 const SKINS: Record<string, string> = {SWORD_SKIN_ROCK: "камень", SWORD_SKIN_SCISSORS: "ножницы", SWORD_SKIN_PAPER: "бумага", [UPGRADED]: "мечи"};
 const MAX_SWORDS = 1000;
 /** На ходу не меняется. */
-const FIXED = ["swordsOnly"];
+const FIXED = ["swordsOnly", ...MODE, "bases.health", "bases.radius"];
 
 /** Управление идущим боем (TASK-205). */
 export default function BattleControl({battle, onChanged}: {battle: Battle; onChanged: () => Promise<void>}) {
@@ -173,7 +173,7 @@ function LiveSettings({battle, onChanged}: {battle: Battle; onChanged: () => Pro
     const [values, setValues] = useState<Values>(() => toValues(battle.settings ?? {}));
     const change = useSubmit(async () => {
         // Неизменяемое — не отправляется: сервер сохранит прежнее.
-        await api.changeSettings(battle.battleId, toSettings(Object.fromEntries(Object.entries(values).filter(([name]) => !FIXED.includes(name)))));
+        await api.changeSettings(battle.battleId, toSettings(without(values, FIXED)));
         await onChanged();
 
         return "Параметры боя изменены";
@@ -191,7 +191,7 @@ function LiveSettings({battle, onChanged}: {battle: Battle; onChanged: () => Pro
             const game = battle.game ?? "GAME_DODGEPOINT";
 
             // Число ботов и мест — не параметры боя: остаются прежними.
-            await api.setDefaults(game, {...await api.defaults(game), settings: toSettings(values)});
+            await api.setDefaults(game, {...await api.defaults(game), settings: toSettings(without(values, MODE))});
         }}/>
     </form>;
 }

@@ -59,6 +59,15 @@ export const GROUPS: Array<{title: string; fields: Field[]; extra?: boolean}> = 
         ] as const).map(([name, label]) => ({name, label, type: "number", min: 0, max: 1000})),
     },
     {
+        title: "Разрушить базу",
+        fields: [
+            num("bases.teams", "Команд, у каждой своя база", 0, 4, "2–4; меньше двух — обычный бой. Только для нового боя, не по умолчанию", true),
+            num("bases.health", "Прочность базы", 1, 1000000, "обычный меч отнимает 1, «меч» навсегда — 2", true),
+            num("bases.radius", "Радиус базы", 50, 500),
+            num("bot.baseSwords", "Боты идут на чужую базу, когда мечей не меньше", 1, 1000, undefined, true),
+        ],
+    },
+    {
         title: "Игрок",
         extra: true,
         fields: [
@@ -196,6 +205,13 @@ export function parseNumber(label: string, text: string, min: number, max: numbe
 
     return value;
 }
+
+/** Отдельный режим: в параметрах по умолчанию его быть не может (TASK-209). */
+export const MODE = ["bases.teams"];
+
+/** Без перечисленных полей. */
+export const without = (values: Values, names: string[]): Values =>
+    Object.fromEntries(Object.entries(values).filter(([name]) => !names.includes(name)));
 
 export function toSettings(values: Values): Settings {
     const settings: Settings = {};
