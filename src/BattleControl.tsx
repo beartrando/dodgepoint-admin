@@ -35,7 +35,7 @@ export default function BattleControl({battle, onChanged}: {battle: Battle; onCh
     const sorted = items && [...items].sort((a, b) => Number(a.bot ?? false) - Number(b.bot ?? false) || a.profileId.localeCompare(b.profileId));
 
     return <div className="control">
-        <p className="muted">Всё, что меняется здесь, действует до конца этого боя. Игроки этого не видят.</p>
+        <p className="muted">Всё, кроме бана, действует до конца этого боя. Бессмертие и фиксацию мечей игрокам не показываем.</p>
         <h2>Участники</h2>
         {error && <p role="alert">{error}</p>}
         {!items && !error && <p>Загрузка…</p>}
