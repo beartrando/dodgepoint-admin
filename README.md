@@ -26,4 +26,10 @@ npm run build
 
 ## Выкладка
 
-Файлы раздаёт `app-nginx` по адресу `/admin/`; как выложить версию или вернуть прежнюю — в его `README.md`.
+Пуш в `uat` сам выкладывает версию на UAT по SSH (TASK-218): архив распаковывается в `DEPLOY_PATH/vX.Y.Z`,
+ссылка `current` переключается на него. Прежние версии остаются; вернуть — `ln -sfn vX.Y.Z current` в этой папке.
+
+Секреты окружения `uat` в GitHub: `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_KEY`, `DEPLOY_PATH`, `DEPLOY_FINGERPRINT`
+(SHA256 ключа сервера; пустой — сервер не проверяется).
+
+Файлы раздаёт `app-nginx` по адресу `/admin/` из `current`, см. его `README.md`.
