@@ -21,6 +21,17 @@ beforeEach(() => {
         "GET /management/battles": () => ({body: {items: [BATTLE]}}),
         "POST /management/battles/stop": () => ({body: {stopped: true}}),
         "POST /management/battles/create": () => ({body: {battleId: "b2"}}),
+        "GET /management/battles/participants?battleId=b1": () => ({body: {items: [
+            {profileId: "bot1", nickname: "Робот", bot: true, active: true, lives: 2.5, swords: 3, skin: "SWORD_SKIN_ROCK"},
+            {profileId: "p1", nickname: "Лена", active: true, lives: 5, swords: 40, skin: "SWORD_SKIN_BLADE", swordsLocked: true},
+        ]}}),
+        "POST /management/battles/participant": () => ({body: {}}),
+        "POST /management/battles/settings": () => ({body: {}}),
+        "POST /management/battles/bots": () => ({body: {}}),
+        "POST /management/battles/kick": () => ({body: {}}),
+        "GET /management/bans": () => ({body: {items: [{profileId: "p9", nickname: "Злюка"}]}}),
+        "POST /management/bans": () => ({body: {}}),
+        "POST /management/bans/remove": () => ({body: {}}),
         "GET /management/kept": () => ({body: {}}),
         "POST /management/kept": () => ({body: {battleId: "b3"}}),
         "POST /management/kept/stop": () => ({body: {battleIds: ["b1"]}}),
@@ -149,4 +160,81 @@ test("параметры: туда и обратно без потерь, нол
     expect(() => toSettings({startSwords: "1001"})).toThrow("от 0 до 1000");
     expect(() => toSettings({startSwords: "1.5"})).toThrow("целое");
     expect(() => toSettings({speed: "abc"})).toThrow("Скорость боя");
+});
+
+/** Открыть управление боем. */
+async function control() {
+    await enter();
+    fireEvent.click(await screen.findByRole("button", {name: "Управлять"}));
+    await screen.findByText("Лена");
+
+    return (name: string) => within(screen.getByRole("listitem", {name}));
+}
+
+const last = (path: string) => sentTo(path).at(-1)?.body;
+
+test("участник: каждая кнопка меняет только своё", async () => {
+    const row = await control();
+    const path = "/management/battles/participant";
+    const who = {battleId: "b1", profileId: "p1"};
+    const steps: Array<[() => HTMLElement, object]> = [
+        [() => row("Лена").getByLabelText("Бессмертный"), {immortal: true}],
+        [() => row("Лена").getByLabelText("Число мечей зафиксировано"), {swordsLocked: false}],
+        [() => row("Лена").getByRole("button", {name: "Добавить мечи"}), {addSwords: 25}],
+        [() => row("Лена").getByRole("button", {name: "Убрать мечи"}), {addSwords: -25}],
+        [() => row("Лена").getByRole("button", {name: "Снять апгрейд"}), {removeUpgrade: true}],
+    ];
+
+    fireEvent.change(row("Лена").getByLabelText("Сколько мечей"), {target: {value: "25"}});
+
+    for (const [button, change] of steps) {
+        await waitFor(() => expect((button() as HTMLButtonElement).disabled).toBe(false));
+        fireEvent.click(button());
+        await waitFor(() => expect(last(path)).toEqual({...who, ...change}));
+    }
+
+    expect(sentTo(path)).toHaveLength(steps.length);
+    expect(row("Робот").queryByRole("button", {name: "Снять апгрейд"})).toBeNull();
+});
+
+test("кик и бан — после подтверждения; бота банить нельзя", async () => {
+    const row = await control();
+
+    expect(row("Робот").queryByRole("button", {name: "Забанить"})).toBeNull();
+    fireEvent.click(row("Лена").getByRole("button", {name: "Выгнать"}));
+    expect(sentTo("/management/battles/kick")).toHaveLength(0);
+    fireEvent.click(row("Лена").getByRole("button", {name: "Да, выгнать"}));
+    await waitFor(() => expect(last("/management/battles/kick")).toEqual({battleId: "b1", profileId: "p1"}));
+
+    fireEvent.click(row("Лена").getByRole("button", {name: "Забанить"}));
+    fireEvent.click(row("Лена").getByRole("button", {name: "Да, забанить"}));
+    await waitFor(() => expect(last("/management/bans")).toEqual({profileId: "p1"}));
+});
+
+test("боты и параметры идущего боя; их же — по умолчанию", async () => {
+    await control();
+    fireEvent.change(screen.getByLabelText("Держать в бою ботов"), {target: {value: "0"}});
+    fireEvent.click(screen.getByRole("button", {name: "Применить"}));
+    await waitFor(() => expect(last("/management/battles/bots")).toEqual({battleId: "b1", count: 0}));
+
+    expect(screen.queryByLabelText("Только мечи")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Диаметр арены"), {target: {value: "2500"}});
+    fireEvent.click(screen.getByRole("button", {name: "Изменить идущий бой"}));
+    await waitFor(() => expect(last("/management/battles/settings")).toEqual({battleId: "b1", settings: {startSwords: 0, arenaSize: 2500}}));
+
+    fireEvent.click(screen.getByRole("button", {name: "Сделать параметрами по умолчанию"}));
+    expect(sentTo("/management/defaults")).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", {name: "Да, сделать параметрами по умолчанию"}));
+    await waitFor(() => expect(last("/management/defaults")).toEqual({
+        game: "GAME_SPIN_SWORD", settings: {startSwords: 0, swordsOnly: true, arenaSize: 2500},
+    }));
+});
+
+test("список банов: разбанить", async () => {
+    await enter();
+    fireEvent.click(await screen.findByRole("button", {name: "Баны"}));
+    await screen.findByText("Злюка");
+    fireEvent.click(screen.getByRole("button", {name: "Разбанить"}));
+    fireEvent.click(screen.getByRole("button", {name: "Да, разбанить"}));
+    await waitFor(() => expect(last("/management/bans/remove")).toEqual({profileId: "p9"}));
 });

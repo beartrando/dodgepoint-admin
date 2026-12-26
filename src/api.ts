@@ -31,6 +31,24 @@ export type Launch = {
 /** Постоянный бой игры: всегда идёт один. */
 export type Kept = {launch: {game?: Game; bots?: number; size?: number; settings?: Settings}; battleId?: string};
 
+/** Участник идущего боя; вышедших в списке нет. */
+export type Participant = {
+    profileId: string;
+    nickname?: string;
+    bot?: boolean;
+    active?: boolean;
+    lives?: number;
+    swords?: number;
+    skin?: string;
+    immortal?: boolean;
+    swordsLocked?: boolean;
+};
+
+/** Чего нет — не меняется. */
+export type Control = {immortal?: boolean; addSwords?: number; swordsLocked?: boolean; removeUpgrade?: boolean};
+
+export type Ban = {profileId: string; nickname?: string; bannedAt?: string};
+
 type Session = {accessToken: string; refreshToken: string};
 
 /** Ответ-отказ сервера; status 0 — сервер недоступен. */
@@ -142,6 +160,16 @@ export const api = {
     battles: async () => (await request<{items?: Battle[]}>("GET", "/management/battles")).items ?? [],
     create: async (launch: Launch) => (await request<{battleId: string}>("POST", "/management/battles/create", launch)).battleId,
     stop: async (battleId: string) => (await request<{stopped?: boolean}>("POST", "/management/battles/stop", {battleId})).stopped ?? false,
+    participants: async (battleId: string) =>
+        (await request<{items?: Participant[]}>("GET", `/management/battles/participants?battleId=${encodeURIComponent(battleId)}`)).items ?? [],
+    control: (battleId: string, profileId: string, control: Control) =>
+        request<unknown>("POST", "/management/battles/participant", {battleId, profileId, ...control}),
+    changeSettings: (battleId: string, settings: Settings) => request<unknown>("POST", "/management/battles/settings", {battleId, settings}),
+    setBots: (battleId: string, count: number) => request<unknown>("POST", "/management/battles/bots", {battleId, count}),
+    kick: (battleId: string, profileId: string) => request<unknown>("POST", "/management/battles/kick", {battleId, profileId}),
+    bans: async () => (await request<{items?: Ban[]}>("GET", "/management/bans")).items ?? [],
+    ban: (profileId: string) => request<unknown>("POST", "/management/bans", {profileId}),
+    unban: (profileId: string) => request<unknown>("POST", "/management/bans/remove", {profileId}),
     kept: async () => (await request<{items?: Kept[]}>("GET", "/management/kept")).items ?? [],
     keep: (launch: Launch) => request<unknown>("POST", "/management/kept", launch),
     unkeep: (game: Game) => request<unknown>("POST", "/management/kept/stop", {game}),

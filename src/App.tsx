@@ -1,14 +1,15 @@
-import {type FormEvent, useCallback, useEffect, useState} from "react";
+import {useCallback, useEffect, useState} from "react";
 import {api, type Battle, type Game, isSignedIn, type Kept, onSignedOut, signIn, signOut} from "./api";
-import {ARENAS, FIELDS, GROUPS, parseNumber, type Settings, show, toSettings, toValues, type Values} from "./settings";
+import BattleControl from "./BattleControl";
+import {Bans} from "./Bans";
+import {Confirm, messageOf, SettingsFields, useSubmit} from "./parts";
+import {ARENAS, FIELDS, parseNumber, type Settings, show, toSettings, toValues, type Values} from "./settings";
 
 declare const __APP_VERSION__: string;
 
 const GAMES: Record<Game, string> = {GAME_SPIN_SWORD: "Spin Sword Arena", GAME_DODGEPOINT: "Dodgepoint"};
 const REFRESH = 3000;
-const TABS = {battles: "Бои", create: "Новый бой", defaults: "По умолчанию"};
-
-const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error);
+const TABS = {battles: "Бои", create: "Новый бой", defaults: "По умолчанию", bans: "Баны"};
 
 export default function App() {
     const [signedIn, setSignedIn] = useState(isSignedIn);
@@ -30,35 +31,9 @@ export default function App() {
             {tab === "battles" && <Battles/>}
             {tab === "create" && <Create onCreated={() => setTab("battles")}/>}
             {tab === "defaults" && <Defaults/>}
+            {tab === "bans" && <Bans/>}
         </main>
     </>;
-}
-
-/** Отправка формы: пока идёт — кнопка закрыта, ошибка — под формой. */
-function useSubmit(action: () => Promise<string | void>) {
-    const [busy, setBusy] = useState(false);
-    const [error, setError] = useState("");
-    const [done, setDone] = useState("");
-
-    const submit = async (event?: FormEvent) => {
-        event?.preventDefault();
-        setBusy(true);
-        setError("");
-        setDone("");
-
-        try {
-            setDone(await action() || "");
-        } catch (e) {
-            setError(messageOf(e));
-        } finally {
-            setBusy(false);
-        }
-    };
-
-    return {busy, submit, status: <>
-        {error && <p role="alert">{error}</p>}
-        {done && <p role="status">{done}</p>}
-    </>};
 }
 
 function SignIn({onDone}: {onDone: () => void}) {
@@ -131,26 +106,6 @@ function Battles() {
     </>;
 }
 
-/** Кнопка с подтверждением. */
-function Confirm({title, question, action}: {title: string; question: string; action: () => Promise<void>}) {
-    const [asking, setAsking] = useState(false);
-    const {busy, submit, status} = useSubmit(async () => {
-        await action();
-        setAsking(false);
-    });
-
-    return <>
-        {asking
-            ? <div className="row">
-                <span>{question}</span>
-                <button className="danger" disabled={busy} onClick={() => void submit()}>Да, {title.toLowerCase()}</button>
-                <button disabled={busy} onClick={() => setAsking(false)}>Нет</button>
-            </div>
-            : <button onClick={() => setAsking(true)}>{title}</button>}
-        {status}
-    </>;
-}
-
 function KeptCard({kept: {launch}, onStopped}: {kept: Kept; onStopped: () => Promise<void>}) {
     const game = launch.game ?? "GAME_DODGEPOINT";
 
@@ -166,6 +121,7 @@ function KeptCard({kept: {launch}, onStopped}: {kept: Kept; onStopped: () => Pro
 function BattleCard({battle, kept, now, onStopped}: {battle: Battle; kept: boolean; now: number; onStopped: () => Promise<void>}) {
     const settings = battle.settings ?? {};
     const values = toValues(settings);
+    const [open, setOpen] = useState(false);
 
     return <li>
         <div className="row">
@@ -180,39 +136,13 @@ function BattleCard({battle, kept, now, onStopped}: {battle: Battle; kept: boole
                 <div key={name}><dt>{label}</dt><dd>{show(values[name]!)}</dd></div>)}
         </dl>
         <p className="muted">Остальные параметры — как на сервере. {battle.battleId}</p>
+        <button aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Свернуть управление" : "Управлять"}</button>
+        {open && <BattleControl battle={battle} onChanged={onStopped}/>}
         <Confirm title="Остановить" action={async () => {
             await api.stop(battle.battleId);
             await onStopped();
         }} question={`Остановить бой?${battle.players ? ` В нём игроков: ${battle.players}.` : ""}${kept ? " Сразу начнётся следующий." : ""}`}/>
     </li>;
-}
-
-/** Поля параметров; пустое поле — [fallback], а нет и его — настройка сервера. */
-function SettingsFields({values, onChange, fallback = {}, reset = false}: {
-    values: Values; onChange: (values: Values) => void; fallback?: Values; reset?: boolean;
-}) {
-    return <>{GROUPS.map(({title, fields}) => <fieldset key={title}>
-        <legend>{title}</legend>
-        {fields.map(field => {
-            const value = values[field.name] ?? "";
-            const empty = fallback[field.name] === undefined ? "как на сервере" : `по умолчанию: ${show(fallback[field.name]!)}`;
-            const set = (next: string) => onChange({...values, [field.name]: next});
-
-            return <div className="field" key={field.name}>
-                <label>{field.label}
-                    {field.type === "boolean"
-                        ? <select value={value} onChange={e => set(e.target.value)}>
-                            <option value="">{empty}</option>
-                            <option value="true">да</option>
-                            <option value="false">нет</option>
-                        </select>
-                        : <input inputMode="decimal" value={value} placeholder={empty} onChange={e => set(e.target.value)}/>}
-                </label>
-                {reset && value !== "" && <button type="button" onClick={() => set("")} aria-label={`Вернуть как было: ${field.label}`}>Вернуть как было</button>}
-                {field.hint && <small>{field.hint}</small>}
-            </div>;
-        })}
-    </fieldset>)}</>;
 }
 
 function GameSelect({game, onChange}: {game: Game; onChange: (game: Game) => void}) {

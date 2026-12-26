@@ -35,3 +35,8 @@ dd { margin: 0; }
 
 .kept { display: grid; gap: 8px; justify-items: start; margin-bottom: 16px; padding: 16px; border: 1px solid #e8a33d; border-radius: 12px; }
 .kept p { margin: 0; }
+.control { display: grid; gap: 16px; margin: 16px 0; padding-top: 16px; border-top: 1px solid var(--line); }
+.control h2 { font-size: 1.1rem; margin: 0; }
+.participants { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.battles .participants li { display: grid; gap: 8px; background: var(--bg); border-radius: 8px; padding: 12px; }
+label input.amount, input.amount { width: 6rem; }
