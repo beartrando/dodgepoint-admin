@@ -53,7 +53,9 @@ export default function BattleControl({battle, onChanged}: {battle: Battle; onCh
         || Number(a.bot ?? false) - Number(b.bot ?? false) || a.profileId.localeCompare(b.profileId));
 
     return <div className="control">
-        <p className="muted">Всё, кроме бана, действует до конца этого боя. Бессмертие и фиксацию мечей игрокам не показываем.</p>
+        <p className="muted">{battle.loop
+            ? "Действия над участниками, кроме бана, — до конца этого боя. Параметры и число ботов останутся и в следующих боях по кругу."
+            : "Всё, кроме бана, действует до конца этого боя."} Бессмертие и фиксацию мечей игрокам не показываем.</p>
         <h2>Участники</h2>
         {error && <p role="alert">{error}</p>}
         {!items && !error && <p>Загрузка…</p>}
@@ -181,6 +183,7 @@ function LiveSettings({battle, onChanged}: {battle: Battle; onChanged: () => Pro
 
     return <form onSubmit={change.submit}>
         <h2>Параметры этого боя</h2>
+        {battle.loop && <p>Бой идёт по кругу: изменения останутся и в следующих боях.</p>}
         <small>Жизни и мечи на входе — для тех, кто войдёт позже. Круг и поведение ботов — для тех, кого позовут позже; вход ботов по очереди — только с начала боя. Кто окажется за новой стеной арены, будет у неё, без урона.</small>
         <Presets game={battle.game ?? "GAME_DODGEPOINT"} current={() => ({settings: toSettings(values)})}
             onApply={({settings}) => setValues({...toValues(settings), ...Object.fromEntries(FIXED.flatMap(name => values[name] === undefined ? [] : [[name, values[name]]]))})}/>

@@ -415,3 +415,17 @@ test("«Разрушить базу» (TASK-209): запускается нов�
     expect(await screen.findByLabelText("Прочность базы")).toBeTruthy();
     expect(screen.queryByLabelText("Команд, у каждой своя база")).toBeNull();
 });
+
+const LOOP_NOTE = /останутся и в следующих боях/;
+
+test("обычный бой: изменения — только до его конца", async () => {
+    await control();
+    expect(screen.queryByText(LOOP_NOTE)).toBeNull();
+    expect(screen.getByText(/Всё, кроме бана, действует до конца этого боя/)).toBeTruthy();
+});
+
+test("бой по кругу: видно, что изменения останутся и в следующих боях (TASK-243)", async () => {
+    routes["GET /management/battles"] = () => ({body: {items: [{...BATTLE, loop: true}]}});
+    await control();
+    expect(screen.getAllByText(LOOP_NOTE)).toHaveLength(2);
+});
