@@ -76,6 +76,14 @@ export const GROUPS: Array<{title: string; fields: Field[]; extra?: boolean}> = 
         ],
     },
     {
+        title: "Пули",
+        extra: true,
+        fields: [
+            num("shot.speed", "Скорость пули, ед/с", 50, 5000, "дальность от неё не меняется"),
+            num("shot.range", "Дальность пули, ед", 50, 5000),
+        ],
+    },
+    {
         title: "Бой на мечах",
         extra: true,
         fields: [
