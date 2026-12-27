@@ -3,7 +3,9 @@ export type Settings = {
     bonusWeights?: BonusWeight[];
     /** Остальные параметры (TASK-199): имя → число. */
     tuning?: Record<string, number>;
-    [name: string]: number | boolean | string | BonusWeight[] | Record<string, number> | undefined;
+    [name: string]: number | boolean | string | string[] | BonusWeight[] | Record<string, number> | undefined;
+    /** Песни (TASK-254): «альбом/песня». */
+    musicTracks?: string[];
 };
 
 type BonusWeight = {kind: string; weight?: number};
@@ -11,11 +13,27 @@ type BonusWeight = {kind: string; weight?: number};
 type Field = {name: string; label: string; hint?: string} & (
     | {type: "number"; min: number; max: number; integer?: boolean}
     | {type: "boolean"}
+    | {type: "tracks"}
 );
 
 /** Число из tuning: имя с точкой. */
 const num = (name: string, label: string, min: number, max: number, hint?: string, integer = false): Field =>
     ({name, label, type: "number", min, max, integer, ...(hint ? {hint} : {})});
+
+/** Песни по альбомам (TASK-254): альбом — папка в assets/audio/music приложения, песня — файл в ней. */
+export const ALBUMS: Array<{name: string; title: string; tracks: Record<string, string>}> = [
+    {name: "main", title: "Основной", tracks: {battle: "Битва"}},
+    {
+        name: "vikings", title: "Викинги", tracks: {
+            "1-hall": "Чертог", "2-oars": "Гребцы", "3-shieldwall": "Стена щитов", "4-pyre": "Погребальный костёр",
+            "5-whale-road": "Морская дорога", "6-seer": "Провидица", "7-berserk": "Берсерк", "8-ravens": "Вороны",
+            "9-frost": "Мороз", "10-longship": "Драккар", "11-ragnarok": "Рагнарёк",
+        },
+    },
+];
+
+/** Отмеченные песни в значении формы. */
+export const tracksOf = (value: string): string[] => value.split(",").filter(Boolean);
 
 /** Пределы проверяет и сервер: matchmaking, battle-settings.ts и tuning.ts. */
 export const GROUPS: Array<{title: string; fields: Field[]; extra?: boolean}> = [
@@ -27,6 +45,12 @@ export const GROUPS: Array<{title: string; fields: Field[]; extra?: boolean}> = 
             {name: "arenaSize", label: "Диаметр арены", type: "number", min: 500, max: 20000},
             {name: "speed", label: "Скорость боя", hint: "0.1 — вдесятеро медленнее", type: "number", min: 0.01, max: 1},
             {name: "botCircleRadius", label: "Круг для ботов, радиус", hint: "0 — боты ходят по всей арене", type: "number", min: 0, max: 10000, integer: true},
+        ],
+    },
+    {
+        title: "Музыка",
+        fields: [
+            {name: "musicTracks", label: "Песни", hint: "в каждом бою — случайная из отмеченных, по кругу до конца боя", type: "tracks"},
         ],
     },
     {
@@ -230,6 +254,8 @@ export function toSettings(values: Values): Settings {
 
         if (field.type === "boolean") {
             settings[field.name] = text === "true";
+        } else if (field.type === "tracks") {
+            settings.musicTracks = tracksOf(text);
         } else {
             const value = parseNumber(field.label, text, field.min, field.max, field.integer);
 

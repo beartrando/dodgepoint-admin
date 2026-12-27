@@ -106,6 +106,35 @@ test("создание: уходит только заданное, боты н�
     });
 });
 
+test("песни (TASK-254): по одной и альбомом; ни одной — по умолчанию; в идущем бою не меняются", async () => {
+    await enter();
+    fireEvent.click(await screen.findByRole("button", {name: "Новый бой"}));
+
+    const vikings = within(screen.getByRole("group", {name: "Альбом «Викинги»"}));
+    const album = vikings.getByLabelText<HTMLInputElement>("Весь альбом «Викинги»");
+    const create = async () => {
+        fireEvent.click(screen.getByRole("button", {name: "Создать бой"}));
+        await screen.findByText(/Идущие бои/);
+
+        return last("/management/battles/create").settings.musicTracks;
+    };
+
+    fireEvent.click(album);
+    expect(vikings.getAllByRole<HTMLInputElement>("checkbox").every(box => box.checked)).toBe(true);
+    fireEvent.click(album);
+    fireEvent.click(vikings.getByLabelText("Чертог"));
+    expect(album.indeterminate).toBe(true);
+    fireEvent.click(screen.getByLabelText("Битва"));
+    expect(await create()).toEqual(["vikings/1-hall", "main/battle"]);
+
+    fireEvent.click(screen.getByRole("button", {name: "Новый бой"}));
+    expect(await create()).toBeUndefined();
+
+    fireEvent.click(await screen.findByRole("button", {name: "Управлять"}));
+    await screen.findByText("Лена");
+    expect(screen.queryByRole("group", {name: "Альбом «Викинги»"})).toBeNull();
+});
+
 test("свободные бои: с ботами и без — отдельно; выключение — после подтверждения", async () => {
     await enter();
     fireEvent.click(await screen.findByRole("button", {name: "Свободные бои"}));
@@ -194,7 +223,7 @@ test("нет прав — понятный отказ, вход не сбрас�
 });
 
 test("параметры: туда и обратно без потерь, ноль — не «не задано»", () => {
-    const settings = {startSwords: 0, swordsOnly: false, speed: 0.1, bonusWeights: [{kind: "BONUS_HEART", weight: 0}]};
+    const settings = {startSwords: 0, swordsOnly: false, speed: 0.1, musicTracks: ["main/battle", "vikings/4-pyre"], bonusWeights: [{kind: "BONUS_HEART", weight: 0}]};
 
     expect(toSettings(toValues(settings))).toEqual(settings);
     expect(toValues({bonusWeights: [{kind: "BONUS_HEART"}]})).toEqual({BONUS_HEART: "0"});

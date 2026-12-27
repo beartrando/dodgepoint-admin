@@ -1,5 +1,5 @@
 import {type FormEvent, useState} from "react";
-import {GROUPS, show, type Values} from "./settings";
+import {ALBUMS, GROUPS, show, tracksOf, type Values} from "./settings";
 
 export const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error);
 
@@ -50,6 +50,32 @@ export function Confirm({title, question, action}: {title: string; question: str
     </>;
 }
 
+/** Галочки песен по альбомам (TASK-254); ни одной — [fallback], а нет и его — «Викинги». */
+function Tracks({value, fallback, hint, onChange}: {value: string; fallback?: string; hint?: string; onChange: (value: string) => void}) {
+    const chosen = new Set(tracksOf(value));
+    const toggle = (names: string[], on: boolean) => {
+        names.forEach(name => on ? chosen.add(name) : chosen.delete(name));
+        onChange([...chosen].join(","));
+    };
+
+    return <div className="tracks">
+        {ALBUMS.map(({name: album, title, tracks}) => {
+            const names = Object.keys(tracks).map(track => `${album}/${track}`);
+            const count = names.filter(name => chosen.has(name)).length;
+
+            return <div key={album} role="group" aria-label={`Альбом «${title}»`}>
+                <label className="check"><input type="checkbox" checked={count === names.length} onChange={e => toggle(names, e.target.checked)}
+                    ref={input => { if (input) input.indeterminate = count > 0 && count < names.length; }}/><b>Весь альбом «{title}»</b></label>
+                {Object.entries(tracks).map(([track, song]) => <label className="check" key={track}>
+                    <input type="checkbox" checked={chosen.has(`${album}/${track}`)} onChange={e => toggle([`${album}/${track}`], e.target.checked)}/>{song}
+                </label>)}
+            </div>;
+        })}
+        <small>{hint}. {chosen.size ? `Отмечено: ${chosen.size}`
+            : fallback ? `Ничего не отмечено — по умолчанию, песен: ${tracksOf(fallback).length}` : "Ничего не отмечено — весь альбом «Викинги»"}</small>
+    </div>;
+}
+
 /** Поля параметров; пустое поле — [fallback], а нет и его — настройка сервера. */
 export function SettingsFields({values, onChange, fallback = {}, reset = false, hidden = []}: {
     values: Values; onChange: (values: Values) => void; fallback?: Values; reset?: boolean; hidden?: string[];
@@ -60,6 +86,8 @@ export function SettingsFields({values, onChange, fallback = {}, reset = false, 
             const value = values[field.name] ?? "";
             const empty = fallback[field.name] === undefined ? "как на сервере" : `по умолчанию: ${show(fallback[field.name]!)}`;
             const set = (next: string) => onChange({...values, [field.name]: next});
+
+            if (field.type === "tracks") return <Tracks key={field.name} value={value} fallback={fallback[field.name]} hint={field.hint} onChange={set}/>;
 
             return <div className="field" key={field.name}>
                 <label>{field.label}

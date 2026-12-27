@@ -9,7 +9,7 @@ const UPGRADED = "SWORD_SKIN_BLADE";
 const SKINS: Record<string, string> = {SWORD_SKIN_ROCK: "камень", SWORD_SKIN_SCISSORS: "ножницы", SWORD_SKIN_PAPER: "бумага", [UPGRADED]: "мечи"};
 const MAX_SWORDS = 1000;
 /** На ходу не меняется. */
-const FIXED = ["swordsOnly", ...MODE, "bases.health", "bases.radius"];
+const FIXED = ["swordsOnly", "musicTracks", ...MODE, "bases.health", "bases.radius"];
 
 /** Управление идущим боем (TASK-205). */
 export default function BattleControl({battle, onChanged}: {battle: Battle; onChanged: () => Promise<void>}) {
