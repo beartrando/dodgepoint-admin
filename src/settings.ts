@@ -20,18 +20,6 @@ type Field = {name: string; label: string; hint?: string} & (
 const num = (name: string, label: string, min: number, max: number, hint?: string, integer = false): Field =>
     ({name, label, type: "number", min, max, integer, ...(hint ? {hint} : {})});
 
-/** Песни по альбомам (TASK-254): альбом — папка в assets/audio/music приложения, песня — файл в ней. */
-export const ALBUMS: Array<{name: string; title: string; tracks: Record<string, string>}> = [
-    {name: "main", title: "Основной", tracks: {battle: "Битва"}},
-    {
-        name: "vikings", title: "Викинги", tracks: {
-            "1-hall": "Чертог", "2-oars": "Гребцы", "3-shieldwall": "Стена щитов", "4-pyre": "Погребальный костёр",
-            "5-whale-road": "Морская дорога", "6-seer": "Провидица", "7-berserk": "Берсерк", "8-ravens": "Вороны",
-            "9-frost": "Мороз", "10-longship": "Драккар", "11-ragnarok": "Рагнарёк",
-        },
-    },
-];
-
 /** Отмеченные песни в значении формы. */
 export const tracksOf = (value: string): string[] => value.split(",").filter(Boolean);
 

@@ -1,5 +1,6 @@
 import {type FormEvent, useState} from "react";
-import {ALBUMS, GROUPS, show, tracksOf, type Values} from "./settings";
+import {useAlbums} from "./albums";
+import {GROUPS, show, tracksOf, type Values} from "./settings";
 
 export const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error);
 
@@ -52,25 +53,32 @@ export function Confirm({title, question, action}: {title: string; question: str
 
 /** Галочки песен по альбомам (TASK-254); ни одной — [fallback], а нет и его — «Викинги». */
 function Tracks({value, fallback, hint, onChange}: {value: string; fallback?: string; hint?: string; onChange: (value: string) => void}) {
+    const albums = useAlbums();
     const chosen = new Set(tracksOf(value));
-    const toggle = (names: string[], on: boolean) => {
-        names.forEach(name => on ? chosen.add(name) : chosen.delete(name));
+    const known = new Set(albums?.flatMap(({tracks}) => tracks.map(({id}) => id)));
+    const lost = albums ? [...chosen].filter(id => !known.has(id)) : [];
+    const toggle = (ids: string[], on: boolean) => {
+        ids.forEach(id => on ? chosen.add(id) : chosen.delete(id));
         onChange([...chosen].join(","));
     };
+    const box = (id: string, title: string) => <label className="check" key={id}>
+        <input type="checkbox" checked={chosen.has(id)} onChange={e => toggle([id], e.target.checked)}/>{title}
+    </label>;
 
     return <div className="tracks">
-        {ALBUMS.map(({name: album, title, tracks}) => {
-            const names = Object.keys(tracks).map(track => `${album}/${track}`);
-            const count = names.filter(name => chosen.has(name)).length;
+        {albums === undefined && <span>Загрузка списка песен…</span>}
+        {albums === null && <p role="alert">Список песен не загрузился. Отмеченное раньше сохранится.</p>}
+        {albums?.map(({name, title, tracks}) => {
+            const ids = tracks.map(({id}) => id);
+            const count = ids.filter(id => chosen.has(id)).length;
 
-            return <div key={album} role="group" aria-label={`Альбом «${title}»`}>
-                <label className="check"><input type="checkbox" checked={count === names.length} onChange={e => toggle(names, e.target.checked)}
-                    ref={input => { if (input) input.indeterminate = count > 0 && count < names.length; }}/><b>Весь альбом «{title}»</b></label>
-                {Object.entries(tracks).map(([track, song]) => <label className="check" key={track}>
-                    <input type="checkbox" checked={chosen.has(`${album}/${track}`)} onChange={e => toggle([`${album}/${track}`], e.target.checked)}/>{song}
-                </label>)}
+            return <div key={name} role="group" aria-label={`Альбом «${title}»`}>
+                <label className="check"><input type="checkbox" checked={count === ids.length} onChange={e => toggle(ids, e.target.checked)}
+                    ref={input => { if (input) input.indeterminate = count > 0 && count < ids.length; }}/><b>Весь альбом «{title}»</b></label>
+                {tracks.map(track => box(track.id, track.title))}
             </div>;
         })}
+        {lost.length > 0 && <div role="group" aria-label="Нет в списке"><b>Нет в списке (старые версии)</b>{lost.map(id => box(id, id))}</div>}
         <small>{hint}. {chosen.size ? `Отмечено: ${chosen.size}`
             : fallback ? `Ничего не отмечено — по умолчанию, песен: ${tracksOf(fallback).length}` : "Ничего не отмечено — весь альбом «Викинги»"}</small>
     </div>;

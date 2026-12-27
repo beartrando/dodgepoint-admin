@@ -37,6 +37,10 @@ beforeEach(() => {
         "GET /management/presets": () => ({body: {items: presets}}),
         "POST /management/presets": ({body}) => { presets = [...presets.filter(p => p.name !== body.name), {id: body.name, ...body}]; return {body: {}}; },
         "POST /management/presets/remove": ({body}) => { presets = presets.filter(p => p.id !== body.id); return {body: {}}; },
+        "GET https://media.beartrando.org/uat/music/albums.json": () => ({body: {albums: [
+            {name: "main", title: "Основной", tracks: [{id: "main/battle-1", title: "Битва"}]},
+            {name: "vikings", title: "Викинги", tracks: [{id: "vikings/1-hall-1", title: "Чертог"}, {id: "vikings/2-oars-1", title: "Гребцы"}]},
+        ]}}),
         "GET /management/bans": () => ({body: {items: [{profileId: "p9", nickname: "Злюка"}]}}),
         "POST /management/bans": () => ({body: {}}),
         "POST /management/bans/remove": () => ({body: {}}),
@@ -46,11 +50,12 @@ beforeEach(() => {
         "GET /management/defaults": () => ({body: {items: [{}, {game: "GAME_SPIN_SWORD", settings: {startSwords: 7, startLives: 3, tuning: {"swords.damage": 4}}, bots: 12, size: 30}]}}),
         "POST /management/defaults": () => ({body: {}}),
     };
-    vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
-        const headers = init.headers as Record<string, string>;
-        const call = {method: init.method!, path, body: init.body ? JSON.parse(String(init.body)) : undefined, token: headers.Authorization?.slice(7)};
+    vi.stubGlobal("fetch", async (path: string, init: RequestInit = {}) => {
+        const headers = (init.headers ?? {}) as Record<string, string>;
+        const method = init.method ?? "GET";
+        const call = {method, path, body: init.body ? JSON.parse(String(init.body)) : undefined, token: headers.Authorization?.slice(7)};
         calls.push(call);
-        const {status = 200, body = {}} = routes[`${init.method} ${path}`]!(call);
+        const {status = 200, body = {}} = routes[`${method} ${path}`]!(call);
 
         return new Response(JSON.stringify(body), {status});
     });
@@ -110,7 +115,7 @@ test("песни (TASK-254): по одной и альбомом; ни одно�
     await enter();
     fireEvent.click(await screen.findByRole("button", {name: "Новый бой"}));
 
-    const vikings = within(screen.getByRole("group", {name: "Альбом «Викинги»"}));
+    const vikings = within(await screen.findByRole("group", {name: "Альбом «Викинги»"}));
     const album = vikings.getByLabelText<HTMLInputElement>("Весь альбом «Викинги»");
     const create = async () => {
         fireEvent.click(screen.getByRole("button", {name: "Создать бой"}));
@@ -125,7 +130,7 @@ test("песни (TASK-254): по одной и альбомом; ни одно�
     fireEvent.click(vikings.getByLabelText("Чертог"));
     expect(album.indeterminate).toBe(true);
     fireEvent.click(screen.getByLabelText("Битва"));
-    expect(await create()).toEqual(["vikings/1-hall", "main/battle"]);
+    expect(await create()).toEqual(["vikings/1-hall-1", "main/battle-1"]);
 
     fireEvent.click(screen.getByRole("button", {name: "Новый бой"}));
     expect(await create()).toBeUndefined();
@@ -133,6 +138,24 @@ test("песни (TASK-254): по одной и альбомом; ни одно�
     fireEvent.click(await screen.findByRole("button", {name: "Управлять"}));
     await screen.findByText("Лена");
     expect(screen.queryByRole("group", {name: "Альбом «Викинги»"})).toBeNull();
+});
+
+test("песни (TASK-254): список не загрузился — отмеченное не теряется; старую версию видно и можно снять", async () => {
+    const settings = {musicTracks: ["vikings/1-hall-0"]};
+    const albums = routes["GET https://media.beartrando.org/uat/music/albums.json"]!;
+    routes["GET /management/defaults"] = () => ({body: {items: [{game: "GAME_SPIN_SWORD", settings}]}});
+    routes["GET https://media.beartrando.org/uat/music/albums.json"] = () => ({status: 500, body: {}});
+    await enter();
+    fireEvent.click(await screen.findByRole("button", {name: "По умолчанию"}));
+    expect((await screen.findByRole("alert")).textContent).toContain("Список песен не загрузился");
+    expect(screen.getByText(/Отмечено: 1/)).toBeTruthy();
+    cleanup();
+
+    routes["GET https://media.beartrando.org/uat/music/albums.json"] = albums;
+    render(<App/>);
+    fireEvent.click(await screen.findByRole("button", {name: "По умолчанию"}));
+    fireEvent.click(await screen.findByLabelText("vikings/1-hall-0"));
+    expect(screen.getByText(/Ничего не отмечено/)).toBeTruthy();
 });
 
 test("свободные бои: с ботами и без — отдельно; выключение — после подтверждения", async () => {
