@@ -17,11 +17,6 @@ type Field = {name: string; label: string; hint?: string} & (
 const num = (name: string, label: string, min: number, max: number, hint?: string, integer = false): Field =>
     ({name, label, type: "number", min, max, integer, ...(hint ? {hint} : {})});
 
-/** Сила бонуса по редкости. */
-const strengths = (kind: string, label: string, min: number, max: number, integer = false): Field[] =>
-    ([["Common", "обычный"], ["Rare", "редкий"], ["Epic", "эпический"]] as const)
-        .map(([rarity, title]) => num(`loot.bonuses.${kind}.strength.${rarity}`, `${label}, ${title}`, min, max, undefined, integer));
-
 /** Пределы проверяет и сервер: matchmaking, battle-settings.ts и tuning.ts. */
 export const GROUPS: Array<{title: string; fields: Field[]; extra?: boolean}> = [
     {
@@ -54,8 +49,8 @@ export const GROUPS: Array<{title: string; fields: Field[]; extra?: boolean}> = 
         title: "Бонусы, веса",
         fields: ([
             ["BONUS_HEART", "Жизни"], ["BONUS_SPEED", "Скорость"], ["BONUS_SHIELD", "Щит"], ["BONUS_MAGNET", "Магнит"],
-            ["BONUS_BLAST", "Взрыв"], ["BONUS_FIRE_RATE", "Скорострельность"], ["BONUS_MULTISHOT", "Мультивыстрел"],
-            ["BONUS_WEAPON_BOOST", "Усиление оружия"],
+            ["BONUS_SWORD", "+1 меч"], ["BONUS_BLAST", "Временный апгрейд"], ["BONUS_FIRE_RATE", "Быстрое вращение"],
+            ["BONUS_MULTISHOT", "Рост"], ["BONUS_WEAPON_BOOST", "Усиление мечей"],
         ] as const).map(([name, label]) => ({name, label, type: "number", min: 0, max: 1000})),
     },
     {
@@ -117,24 +112,25 @@ export const GROUPS: Array<{title: string; fields: Field[]; extra?: boolean}> = 
         fields: [
             num("pickup.spawnInterval", "Новый лутбокс раз в, с", 0, 60, "0 — лутбоксов нет; для арены диаметром 2000, на большей чаще"),
             num("pickup.mergeDistance", "Объединять ближе, ед", 0, 500, "0 — не объединять"),
-            num("loot.rarity.Common", "Вес обычных", 0, 1000),
-            num("loot.rarity.Rare", "Вес редких", 0, 1000),
-            num("loot.rarity.Epic", "Вес эпических", 0, 1000),
+            num("pickup.limit", "Держать на арене не больше, штук", 0, 100000, "с половины этого числа объединяются и далёкие; 0 — только близкие", true),
         ],
     },
     {
         title: "Сила бонусов",
         extra: true,
         fields: [
-            ...strengths("Heart", "Жизней", 0, 1000),
-            ...strengths("Speed", "Ускорение, раз", 0.1, 10),
+            num("loot.arena.speed", "Ускорение, раз", 0.1, 10),
             num("loot.bonuses.Speed.duration", "Ускорение, длится, с", 0.1, 3600),
-            ...strengths("Shield", "Щит, ударов", 1, 1000, true),
-            num("loot.bonuses.Shield.duration", "Щит, длится, с", 0.1, 3600),
-            ...strengths("Magnet", "Радиус магнита", 0, 5000),
+            num("loot.bonuses.Shield.duration", "Щит (неуязвимость), длится, с", 0.1, 3600),
+            num("loot.arena.magnet", "Радиус магнита", 0, 5000),
             num("loot.bonuses.Magnet.duration", "Магнит, длится, с", 0.1, 3600),
             num("loot.magnetSpeed", "Скорость притяжения, ед/с", 0, 2000),
-            num("loot.bonuses.Blast.duration", "Временный апгрейд («взрыв»), длится, с", 0.1, 3600),
+            num("loot.bonuses.Blast.duration", "Временный апгрейд, длится, с", 0.1, 3600),
+            num("loot.arena.spin", "Быстрое вращение, раз", 0.1, 10),
+            num("loot.bonuses.FireRate.duration", "Быстрое вращение, длится, с", 0.1, 3600),
+            num("loot.bonuses.Multishot.duration", "Рост, длится, с", 0.1, 3600, "каждый лутбокс — как ещё один ряд мечей"),
+            num("loot.arena.power", "Усиленные мечи сильнее, раз", 0.1, 1000, "против чужих мечей; урон игрокам прежний"),
+            num("loot.arena.powerDuration", "Усиление, длится, с", 0.1, 3600),
         ],
     },
     {

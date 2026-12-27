@@ -16,6 +16,7 @@ const sentTo = (path: string, method = "POST") => calls.filter(call => call.path
 beforeEach(() => {
     calls = [];
     sessionStorage.clear();
+    localStorage.clear();
     let pins: string[] = [];
     let presets: any[] = [];
     routes = {
@@ -73,7 +74,7 @@ test("неверный пароль — отказ, запросов к боям
 test("список боёв с параметрами; остановка — только после подтверждения", async () => {
     await enter();
 
-    const card = (await screen.findByText("Spin Sword Arena")).closest("li")!;
+    const card = (await screen.findByText("Spin Sword Arena", {selector: "strong"})).closest("li")!;
     expect(card.textContent).toContain("игроков 2, ботов 8, мест 20");
     expect(card.textContent).toContain("Мечей на входе0");
     expect(card.textContent).toContain("Только мечида");
@@ -105,26 +106,59 @@ test("создание: уходит только заданное, боты н�
     });
 });
 
-test("постоянный бой: включение, отметка в списке, выключение — после подтверждения", async () => {
+test("свободные бои: с ботами и без — отдельно; выключение — после подтверждения", async () => {
     await enter();
-    fireEvent.click(await screen.findByRole("button", {name: "Новый бой"}));
-    fireEvent.click(screen.getByLabelText("Приватный"));
-    fireEvent.click(screen.getByLabelText(/^Постоянный/));
-    expect(screen.queryByLabelText("Приватный")).toBeNull();
-    routes["GET /management/kept"] = () => ({body: {items: [{launch: {game: "GAME_SPIN_SWORD", bots: 10, size: 20}, battleId: "b1"}]}});
-    fireEvent.click(screen.getByRole("button", {name: "Включить постоянный бой"}));
+    fireEvent.click(await screen.findByRole("button", {name: "Свободные бои"}));
 
-    const card = (await screen.findByText(/Постоянный бой включён/)).closest("section")!;
-    expect(sentTo("/management/battles/create")).toHaveLength(0);
-    expect(sentTo("/management/kept")[0]!.body).toEqual({
-        game: "GAME_SPIN_SWORD", private: false, loop: false, bots: 10, size: 20, departureThreshold: 21, settings: {arena: "ARENA_OPEN"},
-    });
-    expect(screen.getByText(/публичный, постоянный/)).toBeTruthy();
+    const section = async (name: RegExp) => (await screen.findByRole("heading", {name})).closest("section")!;
+    let bots = await section(/^С ботами — выключены/);
+    fireEvent.click(within(bots).getByRole("button", {name: "Настроить и включить"}));
+    await waitFor(() => expect((within(bots).getByLabelText("Ботов") as HTMLInputElement).value).toBe("12"));
+    expect(within(bots).queryByLabelText(/Команд/)).toBeNull();
+    fireEvent.change(within(bots).getByLabelText("Мест в бою"), {target: {value: "12"}});
+    fireEvent.click(within(bots).getByRole("button", {name: "Включить"}));
+    expect((await within(bots).findByRole("alert")).textContent).toContain("меньше, чем мест");
 
-    fireEvent.click(within(card).getByRole("button", {name: "Выключить"}));
+    fireEvent.change(within(bots).getByLabelText("Мест в бою"), {target: {value: "20"}});
+    routes["GET /management/kept"] = () => ({body: {items: [{launch: {game: "GAME_SPIN_SWORD", bots: 12, size: 20, randomArena: true}, battleIds: ["b1"]}, {launch: {bots: 3, size: 9}}]}});
+    fireEvent.click(within(bots).getByRole("button", {name: "Включить"}));
+    bots = await section(/^С ботами — включены/);
+    expect(bots.textContent).toContain("Ботов 12, мест 20. Идёт боёв: 1.");
+    expect(sentTo("/management/kept")[0]!.body).toEqual({game: "GAME_SPIN_SWORD", noBots: false, bots: 12, size: 20, randomArena: true, settings: {}});
+
+    const empty = await section(/^Без ботов — выключены/);
+    fireEvent.click(within(empty).getByRole("button", {name: "Настроить и включить"}));
+    expect(within(empty).queryByLabelText("Ботов")).toBeNull();
+    fireEvent.change(within(empty).getByLabelText("Мест в бою"), {target: {value: "8"}});
+    fireEvent.change(within(empty).getByLabelText("Арена"), {target: {value: "ARENA_COLUMN"}});
+    fireEvent.click(within(empty).getByRole("button", {name: "Включить"}));
+    await waitFor(() => expect(sentTo("/management/kept")[1]?.body).toEqual({game: "GAME_SPIN_SWORD", noBots: true, size: 8, randomArena: false, settings: {arena: "ARENA_COLUMN"}}));
+
+    fireEvent.click(within(bots).getByRole("button", {name: "Выключить"}));
     expect(sentTo("/management/kept/stop")).toHaveLength(0);
-    fireEvent.click(within(card).getByRole("button", {name: "Да, выключить"}));
-    await waitFor(() => expect(sentTo("/management/kept/stop").map(c => c.body)).toEqual([{game: "GAME_SPIN_SWORD"}]));
+    fireEvent.click(within(bots).getByRole("button", {name: "Да, выключить"}));
+    await waitFor(() => expect(sentTo("/management/kept/stop").map(c => c.body)).toEqual([{game: "GAME_SPIN_SWORD", noBots: false}]));
+
+    fireEvent.click(screen.getByRole("button", {name: "Бои"}));
+    expect(await screen.findByText(/публичный, свободный/)).toBeTruthy();
+});
+
+test("игра выбирается в меню: разделы показывают её, выбор запоминается", async () => {
+    routes["GET /management/battles"] = () => ({body: {items: [BATTLE, {battleId: "d1", bots: 3, size: 9}]}});
+    await enter();
+    await screen.findByText("Идущие бои — 1");
+    expect(screen.queryByText(/d1/)).toBeNull();
+
+    fireEvent.change(screen.getByLabelText("Игра"), {target: {value: "GAME_DODGEPOINT"}});
+    expect(await screen.findByText(/d1/)).toBeTruthy();
+    expect(screen.queryByText(/b1/)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", {name: "Новый бой"}));
+    fireEvent.click(screen.getByRole("button", {name: "Создать бой"}));
+    await waitFor(() => expect(sentTo("/management/battles/create")[0]?.body.game).toBe("GAME_DODGEPOINT"));
+    cleanup();
+    render(<App/>);
+    expect((screen.getByLabelText("Игра") as HTMLSelectElement).value).toBe("GAME_DODGEPOINT");
 });
 
 test("значения по умолчанию: «вернуть как было» убирает одно, остальные остаются", async () => {

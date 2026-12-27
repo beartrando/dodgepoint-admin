@@ -28,8 +28,17 @@ export type Launch = {
     settings: Settings;
 };
 
-/** Постоянный бой игры: всегда идёт один. */
-export type Kept = {launch: {game?: Game; bots?: number; size?: number; settings?: Settings}; battleId?: string};
+/** Свободные бои (TASK-232): пока включены, бой с местами есть всегда. */
+export type FreeLaunch = {
+    game: Game;
+    noBots: boolean;
+    bots?: number;
+    size: number;
+    departureThreshold?: number;
+    randomArena: boolean;
+    settings: Settings;
+};
+export type Kept = {launch: Partial<FreeLaunch>; battleIds?: string[]};
 
 /** Участник идущего боя; вышедших в списке нет. */
 export type Participant = {
@@ -189,8 +198,8 @@ export const api = {
     ban: (profileId: string) => request<unknown>("POST", "/management/bans", {profileId}),
     unban: (profileId: string) => request<unknown>("POST", "/management/bans/remove", {profileId}),
     kept: async () => (await request<{items?: Kept[]}>("GET", "/management/kept")).items ?? [],
-    keep: (launch: Launch) => request<unknown>("POST", "/management/kept", launch),
-    unkeep: (game: Game) => request<unknown>("POST", "/management/kept/stop", {game}),
+    keep: (launch: FreeLaunch) => request<unknown>("POST", "/management/kept", launch),
+    unkeep: (game: Game, noBots: boolean) => request<unknown>("POST", "/management/kept/stop", {game, noBots}),
     defaults: async (game: Game): Promise<Defaults> => {
         const {items = []} = await request<{items?: Array<Partial<Defaults> & {game?: Game}>}>("GET", "/management/defaults");
 

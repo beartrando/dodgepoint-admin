@@ -17,6 +17,7 @@ form { display: grid; gap: 16px; }
 label + form { margin-top: 16px; }
 form.password { max-width: 360px; }
 form > button { justify-self: start; }
+header select { width: auto; font-weight: 600; }
 fieldset { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin: 0; min-width: 0; }
 label { display: grid; gap: 4px; align-content: start; }
 label input:not([type="checkbox"]), label select { width: 100%; }
@@ -34,8 +35,10 @@ dd { margin: 0; }
 [role="alert"] { color: #ff8f88; margin: 8px 0; }
 [role="status"] { color: #8fd694; margin: 8px 0; }
 
-.kept { display: grid; gap: 8px; justify-items: start; margin-bottom: 16px; padding: 16px; border: 1px solid #e8a33d; border-radius: 12px; }
-.kept p { margin: 0; }
+.free { display: grid; gap: 12px; margin-bottom: 16px; padding: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+.free.on { border-color: var(--accent); }
+.free h2 { font-size: 1.1rem; margin: 0; }
+.free p { margin: 0; }
 .control { display: grid; gap: 16px; margin: 16px 0; padding-top: 16px; border-top: 1px solid var(--line); }
 .control h2 { font-size: 1.1rem; margin: 0; }
 .participants { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
