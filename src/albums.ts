@@ -1,6 +1,6 @@
 import {useEffect, useState} from "react";
 
-/** Песни боя по альбомам (TASK-254): список в хранилище, загружает его front/tool/upload_music.py. */
+/** Песни боя по альбомам (TASK-254): список в хранилище, загружает его tools/music/upload.py корневого репозитория. */
 export type Album = {name: string; title: string; tracks: Array<{id: string; title: string}>};
 
 const URL = "https://media.beartrando.org/uat/music/albums.json";
