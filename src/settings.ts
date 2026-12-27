@@ -80,7 +80,8 @@ export const GROUPS: Array<{title: string; fields: Field[]; extra?: boolean}> = 
         extra: true,
         fields: [
             num("shot.speed", "Скорость пули, ед/с", 50, 5000, "дальность от неё не меняется"),
-            num("shot.range", "Дальность пули, ед", 50, 5000),
+            num("shot.range", "Дальность пули и лазера, ед", 50, 5000),
+            num("shot.damage", "Урон выстрела", 1, 1000, "столько же добавляет каждое усиление", true),
         ],
     },
     {
