@@ -12,7 +12,7 @@ import {ARENAS, FIELDS, MODE, parseNumber, show, toSettings, toValues, type Valu
 
 declare const __APP_VERSION__: string;
 
-const GAMES: Record<Game, string> = {GAME_SPIN_SWORD: "Spin Sword Arena", GAME_DODGEPOINT: "Dodgepoint"};
+const GAMES: Record<Game, string> = {GAME_SPIN_SWORD: "Spin Sword Arena", GAME_DODGEPOINT: "Dodgepoint", GAME_SHADOW_COMMANDOS: "Shadow Commandos Zone"};
 const GAME_KEY = "game";
 const REFRESH = 3000;
 const TABS = {battles: "Бои", free: "Свободные бои", create: "Новый бой", defaults: "По умолчанию", audience: "Игроки", bans: "Баны", password: "Пароль"};

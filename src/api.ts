@@ -1,6 +1,6 @@
 import type {Settings} from "./settings";
 
-export type Game = "GAME_SPIN_SWORD" | "GAME_DODGEPOINT";
+export type Game = "GAME_SPIN_SWORD" | "GAME_DODGEPOINT" | "GAME_SHADOW_COMMANDOS";
 
 /** Нули, false и пустые списки сервер в JSON не присылает. */
 export type Battle = {

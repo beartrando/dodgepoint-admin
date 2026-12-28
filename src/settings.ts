@@ -97,6 +97,21 @@ export const GROUPS: Array<{title: string; fields: Field[]; extra?: boolean}> = 
         ],
     },
     {
+        title: "Ближний бой (Shadow Commandos Zone)",
+        extra: true,
+        fields: [
+            num("melee.damage", "Урон удара без усилений", 1, 1000, "каждое усиление добавляет 1", true),
+            num("melee.crit", "Удар, которого не видят, сильнее, раз", 1, 100, undefined, true),
+            num("melee.interval", "Пауза между ударами, с", 0.1, 60),
+            num("melee.gap", "Удар достаёт на просвет между бойцами, ед", 0, 200),
+            num("melee.viewAngle", "Конус обзора, градусов", 10, 360),
+            num("melee.turnSpeed", "Поворот взгляда, градусов в секунду", 10, 3600),
+            num("melee.respawn", "Возвращение после выбывания через, с", 0.1, 60),
+            num("melee.duration", "Длина боя, с", 0, 3600, "0 — бесконечный"),
+            num("melee.drop", "Доля усилений, которая выпадает из выбывшего", 0, 1),
+        ],
+    },
+    {
         title: "Бой на мечах",
         extra: true,
         fields: [
