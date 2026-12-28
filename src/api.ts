@@ -183,6 +183,14 @@ export async function changePassword(currentPassword: string, newPassword: strin
     session.set({accessToken: body.session.accessToken, refreshToken: body.session.refreshToken});
 }
 
+/** Новые игроки за день (TASK-268); day1Over, day7Over — день закончился, доля окончательная. */
+export type AudienceDay = {day: string; newcomers: number; fought: number; day1: number; day7: number; returned: number; day1Over?: boolean; day7Over?: boolean};
+export type AudienceProfile = {
+    profileId: string; nickname: string; firstDay: string; lastDay: string; days: number; battles: number;
+    mark?: "PROFILE_MARK_NONE" | "PROFILE_MARK_OWN" | "PROFILE_MARK_ROBOT";
+};
+export type Audience = {days: AudienceDay[]; profiles: AudienceProfile[]};
+
 export const api = {
     battles: async () => (await request<{items?: Battle[]}>("GET", "/management/battles")).items ?? [],
     create: async (launch: Launch) => (await request<{battleId: string}>("POST", "/management/battles/create", launch)).battleId,
@@ -197,6 +205,16 @@ export const api = {
     bans: async () => (await request<{items?: Ban[]}>("GET", "/management/bans")).items ?? [],
     ban: (profileId: string) => request<unknown>("POST", "/management/bans", {profileId}),
     unban: (profileId: string) => request<unknown>("POST", "/management/bans/remove", {profileId}),
+    audience: async (game: Game): Promise<Audience> => {
+        const {days = [], profiles = []} = await request<{days?: Array<Partial<AudienceDay>>; profiles?: Array<Partial<AudienceProfile>>}>("GET", `/management/audience?game=${game}`);
+
+        // Нули и пустое в JSON не приходят.
+        return {
+            days: days.map(day => ({day: "", newcomers: 0, fought: 0, day1: 0, day7: 0, returned: 0, ...day})),
+            profiles: profiles.map(profile => ({profileId: "", nickname: "", firstDay: "", lastDay: "", days: 0, battles: 0, ...profile})),
+        };
+    },
+    markProfile: (profileId: string, own: boolean) => request<unknown>("POST", "/management/audience/mark", {profileId, own}),
     kept: async () => (await request<{items?: Kept[]}>("GET", "/management/kept")).items ?? [],
     keep: (launch: FreeLaunch) => request<unknown>("POST", "/management/kept", launch),
     unkeep: (game: Game, noBots: boolean) => request<unknown>("POST", "/management/kept/stop", {game, noBots}),

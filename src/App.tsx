@@ -2,6 +2,7 @@ import {useCallback, useEffect, useState} from "react";
 import {api, type Battle, type Defaults as DefaultValues, type Game, isSignedIn, type Kept, onSignedOut, signIn, signOut} from "./api";
 import BattleControl from "./BattleControl";
 import Presets from "./Presets";
+import {Audience} from "./Audience";
 import {Bans} from "./Bans";
 import {FreeBattles} from "./FreeBattles";
 import {Password} from "./Password";
@@ -14,7 +15,7 @@ declare const __APP_VERSION__: string;
 const GAMES: Record<Game, string> = {GAME_SPIN_SWORD: "Spin Sword Arena", GAME_DODGEPOINT: "Dodgepoint"};
 const GAME_KEY = "game";
 const REFRESH = 3000;
-const TABS = {battles: "Бои", free: "Свободные бои", create: "Новый бой", defaults: "По умолчанию", bans: "Баны", password: "Пароль"};
+const TABS = {battles: "Бои", free: "Свободные бои", create: "Новый бой", defaults: "По умолчанию", audience: "Игроки", bans: "Баны", password: "Пароль"};
 
 export default function App() {
     const [signedIn, setSignedIn] = useState(isSignedIn);
@@ -49,6 +50,7 @@ export default function App() {
             {tab === "free" && <FreeBattles key={game} game={game}/>}
             {tab === "create" && <Create key={game} game={game} onCreated={() => setTab("battles")}/>}
             {tab === "defaults" && <Defaults key={game} game={game}/>}
+            {tab === "audience" && <Audience key={game} game={game}/>}
             {tab === "bans" && <Bans/>}
             {tab === "password" && <Password/>}
         </main>

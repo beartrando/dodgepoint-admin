@@ -54,3 +54,10 @@ button[aria-pressed="true"] { border-color: var(--accent); }
 form.swords { display: flex; align-items: center; gap: 4px; }
 input.count { width: 4rem; min-height: 28px; padding: 2px 6px; border-radius: 6px; text-align: center; }
 input[aria-invalid="true"] { border-color: var(--danger); }
+
+/* Аналитика (TASK-268) */
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; }
+th, td { padding: .35rem .75rem; text-align: right; white-space: nowrap; }
+th:first-child { text-align: left; }
+tbody tr { border-top: 1px solid #8884; }

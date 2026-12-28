@@ -481,3 +481,29 @@ test("бой по кругу: видно, что изменения остану
     await control();
     expect(screen.getAllByText(LOOP_NOTE)).toHaveLength(2);
 });
+
+test("TASK-268: игроки — доли без незаконченных дней, свой профиль помечается", async () => {
+    let own = false;
+    routes["GET /management/audience?game=GAME_SPIN_SWORD"] = () => ({body: {
+        days: [
+            {day: "2026-12-28", newcomers: 2, fought: 1},
+            {day: "2026-12-20", newcomers: 4, fought: 3, day1: 1, day7: 1, returned: 2, day1Over: true, day7Over: true},
+        ],
+        profiles: [{profileId: "p1", nickname: "Лена", firstDay: "2026-12-20", lastDay: "2026-12-28", days: 3, battles: 9, ...(own ? {mark: "PROFILE_MARK_OWN"} : {})}],
+    }});
+    routes["POST /management/audience/mark"] = ({body}) => { own = body.own; return {body: {}}; };
+    await enter();
+    fireEvent.click(await screen.findByRole("button", {name: "Игроки"}));
+
+    const cells = (await screen.findAllByRole("row")).slice(1).map(row => within(row).getAllByRole("cell").map(cell => cell.textContent));
+    expect(cells).toEqual([
+        ["6", "4 (67%)", "1 (25%)", "1 (25%)", "2 (33%)"],
+        ["2", "1 (50%)", "ещё рано", "ещё рано", "0 (0%)"],
+        ["4", "3 (75%)", "1 (25%)", "1 (25%)", "2 (50%)"],
+    ]);
+
+    fireEvent.click(screen.getByRole("button", {name: "Это свой: Лена"}));
+    fireEvent.click(await screen.findByRole("button", {name: "Снять пометку: Лена"}));
+    await screen.findByRole("button", {name: "Это свой: Лена"});
+    expect(sentTo("/management/audience/mark").map(call => call.body)).toEqual([{profileId: "p1", own: true}, {profileId: "p1", own: false}]);
+});
