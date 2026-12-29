@@ -15,6 +15,8 @@ const FIXED = ["swordsOnly", "musicTracks", ...MODE, "bases.health", "bases.radi
 export default function BattleControl({battle, onChanged}: {battle: Battle; onChanged: () => Promise<void>}) {
     const {battleId} = battle;
     const [items, setItems] = useState<Participant[] | null>(null);
+    // Команды с целой базой (TASK-274); боя за базы нет — пусто.
+    const [teams, setTeams] = useState<number[]>([]);
     const [error, setError] = useState("");
     // Закреплённые — на сервере, для всех боёв (TASK-226).
     const [pins, setPins] = useState<string[]>([]);
@@ -34,7 +36,10 @@ export default function BattleControl({battle, onChanged}: {battle: Battle; onCh
 
     const load = useCallback(async () => {
         try {
-            setItems(await api.participants(battleId));
+            const now = await api.participants(battleId);
+
+            setItems(now.items);
+            setTeams(now.teams);
             setError("");
         } catch (e) {
             setError(messageOf(e));
@@ -61,24 +66,24 @@ export default function BattleControl({battle, onChanged}: {battle: Battle; onCh
         {!items && !error && <p>Загрузка…</p>}
         {sorted?.length === 0 && <p>В бою никого.</p>}
         <ul className="participants">{sorted?.map(item =>
-            <ParticipantRow key={item.profileId} battleId={battleId} item={item} onChanged={load}
+            <ParticipantRow key={item.profileId} battleId={battleId} item={item} teams={teams} onChanged={load}
                 pinned={pins.includes(item.profileId)} onPin={() => void togglePin(item.profileId)}/>)}</ul>
         {!battle.noBots && <Bots battle={battle} onChanged={async () => { await Promise.all([load(), onChanged()]); }}/>}
         <LiveSettings battle={battle} onChanged={onChanged}/>
     </div>;
 }
 
-type RowProps = {battleId: string; item: Participant; pinned: boolean; onPin: () => void; onChanged: () => Promise<void>};
+type RowProps = {battleId: string; item: Participant; teams: number[]; pinned: boolean; onPin: () => void; onChanged: () => Promise<void>};
 
-function ParticipantRow({battleId, item, pinned, onPin, onChanged}: RowProps) {
-    const {profileId, bot = false, active = false, immortal = false, swordsLocked = false} = item;
+function ParticipantRow({battleId, item, teams, pinned, onPin, onChanged}: RowProps) {
+    const {profileId, bot = false, active = false, immortal = false, swordsLocked = false, team = 0} = item;
     /** target — сколько мечей должно стать. */
     const [next, setNext] = useState<Control | {target: number} | null>(null);
     const name = item.nickname || profileId;
     const {busy, submit, status} = useSubmit(async () => {
         if ("target" in next!) {
             // Сервер прибавляет и убавляет: разница — от числа мечей в эту минуту.
-            const now = (await api.participants(battleId)).find(p => p.profileId === profileId)?.swords ?? 0;
+            const now = (await api.participants(battleId)).items.find(p => p.profileId === profileId)?.swords ?? 0;
             const addSwords = Math.max(-MAX_SWORDS, next.target - now);
 
             if (addSwords) await api.control(battleId, profileId, {addSwords});
@@ -110,6 +115,12 @@ function ParticipantRow({battleId, item, pinned, onPin, onChanged}: RowProps) {
                 <label className="check"><input type="checkbox" checked={swordsLocked} disabled={busy} onChange={() => setNext({swordsLocked: !swordsLocked})}/>Число мечей зафиксировано</label>
                 <Swords count={item.swords ?? 0} sent={next && "target" in next ? next.target : null} busy={busy}
                     onAdd={addSwords => setNext({addSwords})} onSet={target => setNext({target})}/>
+                {team > 0 && teams.length > 1 && <label>Команда
+                    <select value={next && "team" in next ? next.team : team} disabled={busy} title="Игрок сразу окажется у базы новой команды; мечи, жизни и счёт останутся"
+                        onChange={e => setNext({team: Number(e.target.value)})}>
+                        {[...new Set([...teams, team])].sort((a, b) => a - b).map(number => <option key={number} value={number}>{number}</option>)}
+                    </select>
+                </label>}
                 {item.skin === UPGRADED && <button disabled={busy} onClick={() => setNext({removeUpgrade: true})}>Снять апгрейд</button>}
             </>}
             {bot

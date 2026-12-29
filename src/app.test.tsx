@@ -288,6 +288,24 @@ test("участник: каждая кнопка меняет только св
     expect(row("Робот").queryByRole("button", {name: "Снять апгрейд"})).toBeNull();
 });
 
+test("команда: выбор переводит игрока, в списке — команды с целой базой; без баз выбора нет", async () => {
+    const row = await control();
+    const path = "GET /management/battles/participants?battleId=b1";
+
+    expect(row("Лена").queryByLabelText("Команда")).toBeNull();
+
+    let team = 1;
+    routes[path] = () => ({body: {items: [{profileId: "p1", nickname: "Лена", active: true, lives: 5, swords: 40, team}], teams: [1, 3]}});
+    const select = () => row("Лена").getByLabelText("Команда") as HTMLSelectElement;
+    await waitFor(() => expect(select().value).toBe("1"), {timeout: 4000});
+    expect([...select().options].map(option => option.text)).toEqual(["1", "3"]);
+
+    team = 3;
+    fireEvent.change(select(), {target: {value: "3"}});
+    await waitFor(() => expect(last("/management/battles/participant")).toEqual({battleId: "b1", profileId: "p1", team: 3}));
+    await waitFor(() => expect([select().value, select().disabled]).toEqual(["3", false]));
+});
+
 test("число мечей: обновляется само, пока поле не в фокусе; введённое — станет числом мечей", async () => {
     const row = await control();
     const path = "GET /management/battles/participants?battleId=b1";

@@ -51,10 +51,11 @@ export type Participant = {
     skin?: string;
     immortal?: boolean;
     swordsLocked?: boolean;
+    team?: number;
 };
 
 /** Чего нет — не меняется. */
-export type Control = {immortal?: boolean; addSwords?: number; swordsLocked?: boolean; removeUpgrade?: boolean};
+export type Control = {immortal?: boolean; addSwords?: number; swordsLocked?: boolean; removeUpgrade?: boolean; team?: number};
 
 /** Для новых боёв; нет числа ботов или мест — настройка сервера. */
 export type Defaults = {settings: Settings; bots?: number; size?: number};
@@ -195,8 +196,8 @@ export const api = {
     battles: async () => (await request<{items?: Battle[]}>("GET", "/management/battles")).items ?? [],
     create: async (launch: Launch) => (await request<{battleId: string}>("POST", "/management/battles/create", launch)).battleId,
     stop: async (battleId: string) => (await request<{stopped?: boolean}>("POST", "/management/battles/stop", {battleId})).stopped ?? false,
-    participants: async (battleId: string) =>
-        (await request<{items?: Participant[]}>("GET", `/management/battles/participants?battleId=${encodeURIComponent(battleId)}`)).items ?? [],
+    participants: async (battleId: string): Promise<{items: Participant[]; teams: number[]}> =>
+        ({items: [], teams: [], ...await request<object>("GET", `/management/battles/participants?battleId=${encodeURIComponent(battleId)}`)}),
     control: (battleId: string, profileId: string, control: Control) =>
         request<unknown>("POST", "/management/battles/participant", {battleId, profileId, ...control}),
     changeSettings: (battleId: string, settings: Settings) => request<unknown>("POST", "/management/battles/settings", {battleId, settings}),
