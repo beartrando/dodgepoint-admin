@@ -64,7 +64,7 @@ export const GROUPS: Array<{title: string; fields: Field[]; extra?: boolean}> = 
             ["BONUS_SWORD", "+1 меч"], ["BONUS_BLAST", "Временный апгрейд"], ["BONUS_FIRE_RATE", "Быстрое вращение"],
             ["BONUS_MULTISHOT", "Рост"], ["BONUS_WEAPON_BOOST", "Усиление мечей"],
             ["BONUS_VIEW", "Угол обзора"], ["BONUS_INVISIBILITY", "Невидимость"], ["BONUS_DASH", "Рывок"], ["BONUS_SENSE", "Чутьё"],
-            ["BONUS_SMOKE", "Дымовая шашка"], ["BONUS_TRAP", "Капкан"], ["BONUS_HASTE", "Скорость ударов"],
+            ["BONUS_TRAP", "Капкан"], ["BONUS_HASTE", "Скорость ударов"],
         ] as const).map(([name, label]) => ({name, label, type: "number", min: 0, max: 1000})),
     },
     {
@@ -126,8 +126,6 @@ export const GROUPS: Array<{title: string; fields: Field[]; extra?: boolean}> = 
             num("loot.bonuses.Dash.duration", "Рывок, длится, с", 0.1, 3600),
             num("loot.bonuses.Sense.strength.Common", "Чутьё, радиус", 0, 5000),
             num("loot.bonuses.Sense.duration", "Чутьё, длится, с", 0.1, 3600),
-            num("loot.bonuses.Smoke.strength.Common", "Дым, радиус", 10, 1000),
-            num("loot.bonuses.Smoke.duration", "Дым, держится, с", 0.1, 3600),
             num("loot.bonuses.Trap.strength.Common", "Капкан держит, с", 0.1, 60),
             num("loot.bonuses.Trap.duration", "Капкан лежит, с", 0.1, 3600),
         ],
