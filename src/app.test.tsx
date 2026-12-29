@@ -111,7 +111,7 @@ test("создание: уходит только заданное, боты н�
     });
 });
 
-test("песни (TASK-254): по одной и альбомом; ни одной — по умолчанию; в идущем бою не меняются", async () => {
+test("песни (TASK-254): по одной и альбомом; ни одной — по умолчанию; меняются и в идущем бою (TASK-284)", async () => {
     await enter();
     fireEvent.click(await screen.findByRole("button", {name: "Новый бой"}));
 
@@ -137,7 +137,9 @@ test("песни (TASK-254): по одной и альбомом; ни одно�
 
     fireEvent.click(await screen.findByRole("button", {name: "Управлять"}));
     await screen.findByText("Лена");
-    expect(screen.queryByRole("group", {name: "Альбом «Викинги»"})).toBeNull();
+    fireEvent.click(await screen.findByLabelText("Весь альбом «Викинги»"));
+    fireEvent.click(screen.getByRole("button", {name: "Изменить идущий бой"}));
+    await waitFor(() => expect(last("/management/battles/settings").settings.musicTracks).toEqual(["vikings/1-hall-1", "vikings/2-oars-1"]));
 });
 
 test("песни (TASK-254): список не загрузился — отмеченное не теряется; старую версию видно и можно снять", async () => {

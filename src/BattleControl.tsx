@@ -9,7 +9,7 @@ const UPGRADED = "SWORD_SKIN_BLADE";
 const SKINS: Record<string, string> = {SWORD_SKIN_ROCK: "камень", SWORD_SKIN_SCISSORS: "ножницы", SWORD_SKIN_PAPER: "бумага", [UPGRADED]: "мечи"};
 const MAX_SWORDS = 1000;
 /** На ходу не меняется. */
-const FIXED = ["swordsOnly", "musicTracks", ...MODE, "bases.health", "bases.radius"];
+const FIXED = ["swordsOnly", ...MODE, "bases.health", "bases.radius"];
 
 /** Управление идущим боем (TASK-205). */
 export default function BattleControl({battle, onChanged}: {battle: Battle; onChanged: () => Promise<void>}) {
@@ -195,7 +195,7 @@ function LiveSettings({battle, onChanged}: {battle: Battle; onChanged: () => Pro
     return <form onSubmit={change.submit}>
         <h2>Параметры этого боя</h2>
         {battle.loop && <p>Бой идёт по кругу: изменения останутся и в следующих боях.</p>}
-        <small>Жизни и мечи на входе — для тех, кто войдёт позже. Круг и поведение ботов — для тех, кого позовут позже; вход ботов по очереди — только с начала боя. Кто окажется за новой стеной арены, будет у неё, без урона.</small>
+        <small>Жизни и мечи на входе — для тех, кто войдёт позже. Круг и поведение ботов — для тех, кого позовут позже; вход ботов по очереди — только с начала боя. Кто окажется за новой стеной арены, будет у неё, без урона. Песня у всех сменится через несколько секунд.</small>
         <Presets game={battle.game ?? "GAME_DODGEPOINT"} current={() => ({settings: toSettings(values)})}
             onApply={({settings}) => setValues({...toValues(settings), ...Object.fromEntries(FIXED.flatMap(name => values[name] === undefined ? [] : [[name, values[name]]]))})}/>
         <SettingsFields values={values} onChange={setValues} hidden={FIXED}/>
