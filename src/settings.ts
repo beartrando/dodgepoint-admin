@@ -116,6 +116,8 @@ export const GROUPS: Array<{title: string; fields: Field[]; extra?: boolean}> = 
             num("melee.haste", "Лутбокс «скорость»: удары чаще на долю", 0, 5),
             num("melee.maxLives", "Жизней не больше", 1, 1000, undefined, true),
             num("melee.maxPower", "Усилений ножа не больше", 0, 1000, undefined, true),
+            num("melee.maxShields", "Щитов не больше", 0, 1000, "0 — без предела", true),
+            num("melee.shieldGlow", "Свечение щитов: коэффициент", 0.1, 100, "свечение меняется на 1, 2, 3, 5, 8, 13… щитах, умноженных на него"),
             num("melee.growth", "Боец больше за каждую лишнюю жизнь, доля", 0, 1),
             num("melee.maxGrowth", "Боец больше не более чем, раз", 1, 5),
             num("melee.reach", "Нож достаёт дальше за каждое усиление, ед", 0, 50),
@@ -128,6 +130,8 @@ export const GROUPS: Array<{title: string; fields: Field[]; extra?: boolean}> = 
             num("loot.bonuses.Sense.duration", "Чутьё, длится, с", 0.1, 3600),
             num("loot.bonuses.Trap.strength.Common", "Капкан держит, с", 0.1, 60),
             num("loot.bonuses.Trap.duration", "Капкан лежит, с", 0.1, 3600),
+            num("melee.traps", "Ловушек-вспышек на 1000×1000 ед", 0, 20, "0 — нет; наступившего видят все"),
+            num("loot.bonuses.Reveal.strength.Common", "Наступившего на вспышку видят, с", 0.1, 60),
         ],
     },
     {
